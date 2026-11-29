@@ -5,7 +5,6 @@ var Resource = require('dw/web/Resource');
 var Site = require('dw/system/Site');
 var StringUtils = require('dw/util/StringUtils');
 var Transaction = require('dw/system/Transaction');
-var collections = require('*/cartridge/scripts/util/collections');
 
 var ADJUSTMENT_ID = 'ORDER_GIFT_WRAP';
 
@@ -40,7 +39,7 @@ function getConfiguredPrice() {
     }
 
     var price = site.getCustomPreferenceValue('orderGiftWrappingPrice');
-    return typeof price === 'number' && price > 0 && price < Infinity ? price : null;
+    return price > 0 ? price : null;
 }
 
 /**
@@ -52,9 +51,7 @@ function getBasketPrice(basket) {
     if (!basket || basket.productLineItems.empty) {
         return null;
     }
-
-    var price = getConfiguredPrice();
-    return price !== null && hasBasketAttribute(basket, 'isOrderGiftWrapped') ? price : null;
+    return getConfiguredPrice() !== null && hasBasketAttribute(basket, 'isOrderGiftWrapped') ? getConfiguredPrice() : null;
 }
 
 /**
@@ -63,14 +60,13 @@ function getBasketPrice(basket) {
  * @returns {?Object} selection state and formatted price
  */
 function getDisplayState(basket) {
-    var price = getBasketPrice(basket);
-    if (price === null) {
+    if (getBasketPrice(basket) === null) {
         return null;
     }
 
     return {
         selected: basket.custom.isOrderGiftWrapped === true,
-        price: StringUtils.formatMoney(new Money(price, basket.currencyCode))
+        price: StringUtils.formatMoney(new Money(getBasketPrice(basket), basket.currencyCode))
     };
 }
 
@@ -88,8 +84,7 @@ function updateSelection(basket, selected) {
             return false;
         }
 
-        var custom = basket.custom;
-        custom.isOrderGiftWrapped = selected;
+        basket.custom.isOrderGiftWrapped = selected; // eslint-disable-line no-param-reassign
         basketCalculationHelpers.calculateTotals(basket);
         return true;
     });
@@ -126,7 +121,7 @@ function update(basket, selected) {
 }
 
 /**
- * Exclude the fee from promotion eligibility and remove legacy shipping fees.
+ * Exclude the wrapping adjustment from promotion eligibility.
  * @param {dw.order.Basket} basket - current basket
  */
 function prepareCalculation(basket) {
@@ -134,14 +129,6 @@ function prepareCalculation(basket) {
     if (adjustment) {
         basket.removePriceAdjustment(adjustment);
     }
-
-    // Clean up existing baskets created before the switch to an order adjustment.
-    collections.forEach(basket.shipments, function (shipment) {
-        var fee = shipment.getShippingLineItem(ADJUSTMENT_ID);
-        if (fee) {
-            shipment.removeShippingLineItem(fee);
-        }
-    });
 
     var custom = basket.custom;
     if (hasBasketAttribute(basket, 'isOrderGiftWrapped') && custom.isOrderGiftWrapped
