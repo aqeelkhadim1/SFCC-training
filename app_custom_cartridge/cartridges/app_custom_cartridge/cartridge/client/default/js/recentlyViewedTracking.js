@@ -11,17 +11,16 @@ $(document).ready(function () {
     if (!productId) return;
 
     function trackView() {
-        var $consent = $('.tracking-consent').first();
-        var tokenName = $consent.attr('data-tokenname');
-        var token = $consent.attr('data-token');
-        if (!tokenName || !token) return;
-        var data = { pid: productId };
-        data[tokenName] = token;
+        var token = $('input[name="csrf_token"]').first().val();
+        if (!token) return;
         $.ajax({
             url: tracking,
             type: 'POST',
             dataType: 'json',
-            data: data,
+            data: {
+                pid: productId,
+                csrf_token: token
+            },
             global: false
         });
     }
