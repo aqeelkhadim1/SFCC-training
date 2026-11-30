@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Custom cartridge for SFCC customer registration enhancements",
   "main": "index.js",
+  "hooks": "./hooks.json",
   "packageName": "form_custom_cartridge",
   "paths": {
     "base": "../../../storefront-reference-architecture-master/cartridges/app_storefront_base"
