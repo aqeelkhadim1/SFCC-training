@@ -1,0 +1,30 @@
+<div class="image-container position-relative">
+    <a href="${pdict.urls.product}">
+        <img class="tile-image"
+             src="${product.images.medium[0].url}"
+             alt="${product.productName}"
+             title="${product.images.medium[0].title}"
+             />
+    </a>
+    <a class="wishlistTile" href="${URLUtils.url('Wishlist-AddProduct')}"
+       title="${Resource.msg('wishlist.addto.wishlist.heart', 'wishlist', null)}"
+       aria-label="${Resource.msg('wishlist.addto.wishlist.heart', 'wishlist', null)}">
+        <span class="fa-stack fa-lg" aria-hidden="true">
+            <span class="fa fa-circle fa-inverse fa-stack-2x"></span>
+            <i class="fa fa-heart-o fa-stack-1x"></i>
+        </span>
+    </a>
+    <isif condition="${pdict.display.showQuickView !== false}">
+        <a class="quickview hidden-sm-down" href="${pdict.urls.quickView}"
+           data-bs-toggle="modal"
+           data-bs-target="#quickViewModal"
+           title="${Resource.msgf('button.quickview', 'common', null, product.productName)}"
+           aria-label="${Resource.msgf('button.quickview', 'common', null, product.productName)}"
+        >
+            <span class="fa-stack fa-lg">
+                <i class="fa fa-circle fa-inverse fa-stack-2x"></i>
+                <i class="fa fa-expand fa-stack-1x"></i>
+            </span>
+        </a>
+    </isif>
+</div>
