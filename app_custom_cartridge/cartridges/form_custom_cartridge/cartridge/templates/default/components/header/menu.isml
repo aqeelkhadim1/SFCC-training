@@ -54,6 +54,13 @@
                     <isprint value="${Resource.msg('label.nav.recently.viewed', 'recentlyViewed', null)}" />
                 </a>
             </li>
+            <!--- Custom Blog Posts (Custom Object CRUD) Nav Link --->
+            <li class="nav-item" role="presentation">
+                <a href="${URLUtils.url('CustomBlogPosts-Show')}" id="nav-custom-blog-posts-link" class="nav-link font-weight-bold"
+                    role="link" tabindex="0">
+                    <isprint value="${Resource.msg('label.nav.custom.blog.posts', 'customBlogPosts', null)}" />
+                </a>
+            </li>
             <isinclude url="${URLUtils.url('Account-Header', 'mobile', true)}" />
             <isinclude url="${URLUtils.url('Page-Locale', 'mobile', true)}" />
         </ul>
