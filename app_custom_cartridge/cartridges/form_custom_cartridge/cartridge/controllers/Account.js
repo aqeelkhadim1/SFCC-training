@@ -10,8 +10,13 @@ server.extend(module.superModule);
 
 // @ts-ignore
 var csrfProtection = require('*/cartridge/scripts/middleware/csrf');
+var ProductList = require('dw/customer/ProductList');
 var Resource = require('dw/web/Resource');
 var Transaction = require('dw/system/Transaction');
+// @ts-ignore
+var productListHelper = require('*/cartridge/scripts/productList/productListHelpers');
+// @ts-ignore
+var wishlistHelpers = require('*/cartridge/scripts/helpers/wishlistHelpers');
 // @ts-ignore
 var registrationValidationHelper = require('../scripts/helpers/registrationValidationHelper');
 // @ts-ignore
@@ -34,23 +39,25 @@ function invalidateField(form, field, resourceKey, fieldBase) {
     }
 }
 
+server.prepend('Login', function (req, res, next) {
+    var snapshot = wishlistHelpers.snapshotGuestWishlist(req.currentCustomer.raw);
+    res.setViewData({
+        guestWishlistSnapshot: snapshot.items,
+        guestWishlistList: snapshot.list
+    });
+    return next();
+});
+
 /**
- * Account-SubmitRegistration : Prepend middleware to enforce server-side validation
- * for Date of Birth (DD-MM-YYYY, calendar-valid) and Phone Number ((999) 999-9999).
- * If invalid, marks the form invalid, returns field errors immediately, and stops pipeline.
- * @name Base/Account-SubmitRegistration
- * @function
- * @memberof Account
- * @param {Object} req - Request object
- * @param {Object} res - Response object
- * @param {Function} next - Next function
- * @returns {void}
+ * Account-SubmitRegistration : Prepend middleware to capture guest wishlist and enforce
+ * server-side validation for Date of Birth and Phone Number.
  */
 server.prepend(
     'SubmitRegistration',
     server.middleware.https,
     csrfProtection.validateAjaxRequest,
     function (req, res, next) {
+        var snapshot = wishlistHelpers.snapshotGuestWishlist(req.currentCustomer.raw);
         // eslint-disable-next-line dot-notation
         var registrationForm = server.forms['getForm']('profile');
         var customer = registrationForm.customer;
@@ -61,21 +68,18 @@ server.prepend(
         var dob = dobField.value ? dobField.value.trim() : '';
         var phone = phoneField.value ? phoneField.value.trim() : '';
 
-        // Date of Birth validation (DD-MM-YYYY, calendar correctness, no future dates)
         if (!dob) {
             invalidateField(registrationForm, dobField, 'error.message.required.dob', baseCustomer && baseCustomer.dateofbirth);
         } else if (!registrationValidationHelper.isValidDob(dob)) {
             invalidateField(registrationForm, dobField, 'error.message.invalid.dob', baseCustomer && baseCustomer.dateofbirth);
         }
 
-        // Phone Number validation ((999) 999-9999 format strictly)
         if (!phone) {
             invalidateField(registrationForm, phoneField, 'error.message.required.phone', baseCustomer && baseCustomer.phone);
         } else if (!registrationValidationHelper.isValidPhone(phone)) {
             invalidateField(registrationForm, phoneField, 'error.message.invalid.phone', baseCustomer && baseCustomer.phone);
         }
 
-        // Fail-safe backend enforcement: reject invalid requests immediately
         if (!registrationForm.valid) {
             // @ts-ignore
             var formErrors = require('*/cartridge/scripts/formErrors');
@@ -86,10 +90,11 @@ server.prepend(
             return;
         }
 
-        // Store validated custom attributes in viewData for BeforeComplete hook
         res.setViewData({
             customDob: dob,
-            customPhone: phone
+            customPhone: phone,
+            guestWishlistSnapshot: snapshot.items,
+            guestWishlistList: snapshot.list
         });
 
         return next();
@@ -97,15 +102,8 @@ server.prepend(
 );
 
 /**
- * Account-SubmitRegistration : Append middleware to persist custom Date of Birth
- * (as a Date object) and Phone Number (as a String) to the newly created customer profile.
- * @name Base/Account-SubmitRegistration
- * @function
- * @memberof Account
- * @param {Object} req - Request object
- * @param {Object} res - Response object
- * @param {Function} next - Next function
- * @returns {void}
+ * Account-SubmitRegistration : Append middleware to persist custom profile fields,
+ * merge Recently Viewed history, and merge guest wishlist into the new account.
  */
 server.append('SubmitRegistration', function (req, res, next) {
     this.on('route:BeforeComplete', function (innerReq, innerRes) { // eslint-disable-line no-shadow
@@ -121,20 +119,21 @@ server.append('SubmitRegistration', function (req, res, next) {
                 if (profile) {
                     var customerProfile = profile;
                     Transaction.wrap(function () {
-                        // Save Date of Birth as Date-type custom attribute
                         customerProfile.custom.dateOfBirth = dobDate;
-                        // Keep SFCC's standard Profile birthday field in sync
                         customerProfile.setBirthday(dobDate);
-                        // Save Phone Number as String-type custom attribute
                         customerProfile.custom.phoneNumber = phoneValue;
-                        // Also populate standard profile phoneHome
                         customerProfile.phoneHome = phoneValue;
                     });
                 }
             }
 
-            // Merge guest browsing history into newly registered customer profile
             recentlyViewedHelper.mergeOnLogin(innerReq, innerRes, viewData.authenticatedCustomer);
+            wishlistHelpers.mergeGuestWishlistIntoAccount(
+                viewData.authenticatedCustomer,
+                innerReq,
+                viewData.guestWishlistSnapshot,
+                viewData.guestWishlistList
+            );
         }
     });
 
@@ -143,14 +142,7 @@ server.append('SubmitRegistration', function (req, res, next) {
 
 /**
  * Account-Login : Append middleware to merge guest Recently Viewed Products cookie
- * into the authenticated customer's profile attribute without overwriting existing history.
- * @name Base/Account-Login
- * @function
- * @memberof Account
- * @param {Object} req - Request object
- * @param {Object} res - Response object
- * @param {Function} next - Next function
- * @returns {void}
+ * and guest wishlist items into the authenticated customer's account.
  */
 server.append('Login', function (req, res, next) {
     this.on('route:BeforeComplete', function (innerReq, innerRes) { // eslint-disable-line no-shadow
@@ -158,6 +150,12 @@ server.append('Login', function (req, res, next) {
 
         if (viewData && viewData.authenticatedCustomer) {
             recentlyViewedHelper.mergeOnLogin(innerReq, innerRes, viewData.authenticatedCustomer);
+            wishlistHelpers.mergeGuestWishlistIntoAccount(
+                viewData.authenticatedCustomer,
+                innerReq,
+                viewData.guestWishlistSnapshot,
+                viewData.guestWishlistList
+            );
         }
     });
 
@@ -165,15 +163,7 @@ server.append('Login', function (req, res, next) {
 });
 
 /**
- * Account-Show : Append middleware to expose Date of Birth on the account dashboard.
- * Uses dw.util.Calendar and dw.util.StringUtils for standard DD-MM-YYYY formatting.
- * @name Base/Account-Show
- * @function
- * @memberof Account
- * @param {Object} req - Request object
- * @param {Object} res - Response object
- * @param {Function} next - Next function
- * @returns {void}
+ * Account-Show : Append middleware to expose Date of Birth and Account Wishlist preview.
  */
 server.append('Show', function (req, res, next) {
     var viewData = res.getViewData();
@@ -188,6 +178,20 @@ server.append('Show', function (req, res, next) {
                 viewData.account.profile.dateOfBirth = dob.toString();
             }
         }
+    }
+
+    if (viewData && viewData.account && !viewData.account.wishlist && req.currentCustomer.raw) {
+        // @ts-ignore
+        var wishListAccount = require('*/cartridge/models/account/wishListAccount');
+        var apiWishList = productListHelper.getCurrentOrNewList(req.currentCustomer.raw, {
+            type: ProductList.TYPE_WISH_LIST
+        });
+        wishListAccount(viewData.account, apiWishList);
+        res.setViewData({
+            account: viewData.account,
+            socialLinks: true,
+            wishlist: { UUID: apiWishList.ID }
+        });
     }
 
     return next();
