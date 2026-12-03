@@ -1,0 +1,10 @@
+<isif condition="${pdict.loyalty}">
+    <div class="row small text-muted" data-loyalty-discount <isif condition="${!pdict.loyalty.discountFormatted}">hidden</isif>>
+        <div class="col-8">
+            <p class="mb-1">${Resource.msg('label.loyalty.discount.included', 'loyalty', null)}</p>
+        </div>
+        <div class="col-4 text-end">
+            <p class="mb-1" data-loyalty-discount-amount>${pdict.loyalty.discountFormatted}</p>
+        </div>
+    </div>
+</isif>
