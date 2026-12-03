@@ -515,6 +515,44 @@ function updateProfileLoyalty(customer, orderNo, redeemedPoints, earnedPoints, p
     return { ok: true, balance: balance };
 }
 
+/**
+ * Apply a checkout redemption request and prepare its AJAX response.
+ * @param {?dw.order.Basket} basket - current basket
+ * @param {dw.customer.Customer} shopper - current storefront customer
+ * @param {string} action - apply or remove
+ * @param {string} points - submitted points for apply
+ * @returns {Object} HTTP status and response body
+ */
+function updateRedemptionResponse(basket, shopper, action, points) {
+    var result = updateRedemption(basket, shopper, action, points);
+    if (!result.ok) {
+        var Resource = require('dw/web/Resource');
+        return {
+            statusCode: 400,
+            body: {
+                error: true,
+                reason: result.reason,
+                errorMessage: Resource.msg('error.loyalty.' + result.reason, 'loyalty',
+                    Resource.msg('error.loyalty.update', 'loyalty', null))
+            }
+        };
+    }
+
+    var Totals = require('*/cartridge/models/totals');
+    return {
+        statusCode: 200,
+        body: {
+            error: false,
+            totals: new Totals(basket),
+            loyalty: {
+                selectedPoints: result.selectedPoints,
+                availablePoints: result.availablePoints,
+                discountAmount: result.discountAmount
+            }
+        }
+    };
+}
+
 module.exports = {
     getPreferences: getPreferences,
     readHistory: readHistory,
@@ -530,6 +568,7 @@ module.exports = {
     removeRedemptionAdjustments: removeRedemptionAdjustments,
     syncRedemption: syncRedemption,
     updateRedemption: updateRedemption,
+    updateRedemptionResponse: updateRedemptionResponse,
     deductFIFO: deductFIFO,
     hasProcessedOrder: hasProcessedOrder,
     updateProfileLoyalty: updateProfileLoyalty

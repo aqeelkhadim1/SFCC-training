@@ -8,7 +8,6 @@ var Resource = require('dw/web/Resource');
 var csrfProtection = require('*/cartridge/scripts/middleware/csrf');
 var checkoutHelpers = require('*/cartridge/scripts/checkout/checkoutHelpers');
 var loyalty = require('*/cartridge/scripts/helpers/loyalty');
-var Totals = require('*/cartridge/models/totals');
 
 server.extend(module.superModule);
 
@@ -29,27 +28,9 @@ server.append('PlaceOrder', function (req, res, next) {
 
 server.post('UpdateLoyaltyRedemption', server.middleware.https, csrfProtection.validateAjaxRequest, function (req, res, next) {
     var basket = BasketMgr.getCurrentBasket();
-    var result = loyalty.updateRedemption(basket, req.currentCustomer.raw, req.form.action, req.form.points);
-    if (!result.ok) {
-        res.setStatusCode(400);
-        res.json({
-            error: true,
-            reason: result.reason,
-            errorMessage: Resource.msg('error.loyalty.' + result.reason, 'loyalty',
-                Resource.msg('error.loyalty.update', 'loyalty', null))
-        });
-        return next();
-    }
-
-    res.json({
-        error: false,
-        totals: new Totals(basket),
-        loyalty: {
-            selectedPoints: result.selectedPoints,
-            availablePoints: result.availablePoints,
-            discountAmount: result.discountAmount
-        }
-    });
+    var result = loyalty.updateRedemptionResponse(basket, req.currentCustomer.raw, req.form.action, req.form.points);
+    res.setStatusCode(result.statusCode);
+    res.json(result.body);
     return next();
 });
 
