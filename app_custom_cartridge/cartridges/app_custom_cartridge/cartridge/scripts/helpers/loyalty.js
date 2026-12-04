@@ -51,21 +51,6 @@ function getAvailablePoints(entries) {
 }
 
 /**
- * Read the usage status of a validated earning entry.
- * @param {Object} entry - validated ledger entry
- * @returns {?string} unused, partially-used, fully-used, or null for an entry without earnings
- */
-function getUsageStatus(entry) {
-    if (entry.earnedPoints === 0) {
-        return null;
-    }
-    if (entry.usedPoints === 0) {
-        return 'unused';
-    }
-    return entry.usedPoints === entry.earnedPoints ? 'fully-used' : 'partially-used';
-}
-
-/**
  * Read the ledger and check that it agrees with the stored balance.
  * @param {dw.customer.Profile} profile - customer profile
  * @returns {Object} success with entries and balance, or a failure reason
@@ -82,25 +67,28 @@ function readHistory(profile) {
     }
     var entries;
     try {
-        entries = rawHistory == null || rawHistory === '' ? [] : JSON.parse(rawHistory);
+        entries = JSON.parse(rawHistory || '[]');
     } catch (e) {
         return { ok: false, reason: 'invalid-history' };
     }
 
-    var seenOrders = Object.create(null);
-    if (!Array.isArray(entries) || !entries.every(function (entry) {
-        if (!entry || typeof entry.orderId !== 'string' || !entry.orderId.trim()
-            || seenOrders[entry.orderId] || !isPointCount(entry.earnedPoints)
-            || !isPointCount(entry.usedPoints) || entry.usedPoints > entry.earnedPoints) {
-            return false;
-        }
-        seenOrders[entry.orderId] = true;
-        return true;
-    })) {
+    if (!Array.isArray(entries)) {
         return { ok: false, reason: 'invalid-history' };
     }
 
-    var balance = getAvailablePoints(entries);
+    var balance = 0;
+    var seenOrders = Object.create(null);
+    for (var i = 0; i < entries.length; i++) {
+        var entry = entries[i];
+        if (!entry || typeof entry.orderId !== 'string' || !entry.orderId.trim()
+            || seenOrders[entry.orderId] || !isPointCount(entry.earnedPoints)
+            || !isPointCount(entry.usedPoints) || entry.usedPoints > entry.earnedPoints) {
+            return { ok: false, reason: 'invalid-history' };
+        }
+        seenOrders[entry.orderId] = true;
+        balance += entry.earnedPoints - entry.usedPoints;
+    }
+
     var storedBalance = custom.loyaltyPointsBalance;
     if (!isPointCount(balance) || balance !== (storedBalance == null ? 0 : storedBalance)) {
         return { ok: false, reason: 'inconsistent-balance' };
@@ -556,20 +544,13 @@ function updateRedemptionResponse(basket, shopper, action, points) {
 module.exports = {
     getPreferences: getPreferences,
     readHistory: readHistory,
-    getAvailablePoints: getAvailablePoints,
-    getUsageStatus: getUsageStatus,
     calculateEarnedPoints: calculateEarnedPoints,
-    calculateDiscount: calculateDiscount,
-    validateRedemption: validateRedemption,
     getCheckoutState: getCheckoutState,
-    getEligibleMerchandiseAmount: getEligibleMerchandiseAmount,
     validateAppliedRedemption: validateAppliedRedemption,
     getRedemptionAdjustments: getRedemptionAdjustments,
     removeRedemptionAdjustments: removeRedemptionAdjustments,
     syncRedemption: syncRedemption,
-    updateRedemption: updateRedemption,
     updateRedemptionResponse: updateRedemptionResponse,
-    deductFIFO: deductFIFO,
     hasProcessedOrder: hasProcessedOrder,
     updateProfileLoyalty: updateProfileLoyalty
 };
