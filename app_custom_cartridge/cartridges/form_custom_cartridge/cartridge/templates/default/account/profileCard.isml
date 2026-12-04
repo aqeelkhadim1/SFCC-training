@@ -30,6 +30,12 @@
                 <dd>${pdict.account.profile.dateOfBirth}</dd>
             </dl>
         </isif>
+        <isif condition="${typeof pdict.account.profile.loyaltyPointsBalance === 'number'}">
+            <dl>
+                <dt>${Resource.msg('label.loyalty.balance.profile', 'loyalty', null)}</dt>
+                <dd>${Number(pdict.account.profile.loyaltyPointsBalance).toFixed(0)} ${Resource.msg('label.loyalty.points.unit', 'loyalty', null)}</dd>
+            </dl>
+        </isif>
     </div>
 </div>
 

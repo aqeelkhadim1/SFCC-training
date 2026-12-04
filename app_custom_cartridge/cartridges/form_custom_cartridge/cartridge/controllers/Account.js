@@ -16,6 +16,7 @@ var Transaction = require('dw/system/Transaction');
 var registrationValidationHelper = require('../scripts/helpers/registrationValidationHelper');
 // @ts-ignore
 var recentlyViewedHelper = require('*/cartridge/scripts/helpers/recentlyViewedHelper');
+var loyaltyHelper = require('*/cartridge/scripts/helpers/loyaltyHelper');
 
 /**
  * Invalidates a form field, sets its localized error message, and invalidates the base form element.
@@ -188,6 +189,7 @@ server.append('Show', function (req, res, next) {
                 viewData.account.profile.dateOfBirth = dob.toString();
             }
         }
+        viewData.account.profile.loyaltyPointsBalance = loyaltyHelper.fetchLoyaltyBalance(req.currentCustomer.raw).balance;
     }
 
     return next();
