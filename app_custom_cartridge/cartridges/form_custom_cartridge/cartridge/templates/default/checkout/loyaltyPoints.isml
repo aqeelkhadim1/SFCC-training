@@ -1,0 +1,61 @@
+<isif condition="${pdict.loyalty && pdict.loyalty.eligible}">
+    <div class="card mb-3 loyalty-points-card"
+         data-apply-url="${URLUtils.https('CheckoutServices-ApplyLoyaltyPoints')}"
+         data-remove-url="${URLUtils.https('CheckoutServices-RemoveLoyaltyPoints')}"
+         data-balance="${pdict.loyalty.balance}"
+         data-max-redeemable="${pdict.loyalty.maxRedeemablePoints}"
+         data-applied-template="${Resource.msg('label.loyalty.applied.summary', 'loyalty', null)}"
+         data-err-invalid="${Resource.msg('error.loyalty.invalid.points', 'loyalty', null)}"
+         data-err-balance="${Resource.msg('error.loyalty.client.exceeds.balance', 'loyalty', null)}"
+         data-err-order="${Resource.msg('error.loyalty.client.exceeds.order', 'loyalty', null)}">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h2 class="card-header-custom mb-0">${Resource.msg('heading.loyalty.points', 'loyalty', null)}</h2>
+            <span class="badge bg-secondary loyalty-rate-badge">
+                ${Resource.msgf('label.loyalty.conversion.rate', 'loyalty', null, pdict.loyalty.formattedPointValue)}
+            </span>
+        </div>
+        <div class="card-body">
+            <p class="mb-2 loyalty-balance-line">
+                <span>${Resource.msg('label.loyalty.available.balance', 'loyalty', null)}</span>
+                <strong class="loyalty-available-balance">${Number(pdict.loyalty.balance).toFixed(0)}</strong>
+                <span>${Resource.msg('label.loyalty.points.unit', 'loyalty', null)}</span>
+            </p>
+
+            <div class="alert alert-danger py-2 px-3 mb-2 d-none loyalty-error-msg" role="alert"></div>
+
+            <div class="loyalty-applied-state ${pdict.loyalty.applied ? '' : 'd-none'}">
+                <div class="d-flex justify-content-between align-items-center bg-light border rounded p-2">
+                    <span class="text-success fw-semibold loyalty-applied-text">
+                        ${Resource.msgf('label.loyalty.applied.summary', 'loyalty', null, Number(pdict.loyalty.pointsUsed).toFixed(0), pdict.loyalty.formattedDiscount)}
+                    </span>
+                    <button type="button" class="btn btn-sm btn-outline-danger loyalty-remove-btn">
+                        ${Resource.msg('button.loyalty.remove', 'loyalty', null)}
+                    </button>
+                </div>
+            </div>
+
+            <div class="loyalty-input-state ${pdict.loyalty.applied ? 'd-none' : ''}">
+                <label class="form-label" for="loyalty-points-input">
+                    ${Resource.msg('label.loyalty.enter.points', 'loyalty', null)}
+                </label>
+                <div class="input-group">
+                    <input type="number"
+                           min="1"
+                           step="1"
+                           max="${Number(pdict.loyalty.maxRedeemablePoints).toFixed(0)}"
+                           class="form-control loyalty-points-input"
+                           id="loyalty-points-input"
+                           placeholder="${Resource.msg('placeholder.loyalty.points', 'loyalty', null)}" />
+                    <button type="button" class="btn btn-outline-secondary loyalty-use-max-btn">
+                        ${Resource.msg('button.loyalty.use.max', 'loyalty', null)}
+                    </button>
+                    <button type="button" class="btn btn-primary loyalty-apply-btn">
+                        ${Resource.msg('button.loyalty.apply', 'loyalty', null)}
+                    </button>
+                </div>
+            </div>
+
+            <input type="hidden" name="${pdict.csrf.tokenName}" value="${pdict.csrf.token}" />
+        </div>
+    </div>
+</isif>

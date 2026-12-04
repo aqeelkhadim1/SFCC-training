@@ -30,5 +30,6 @@
     "webpack": "^5.91.0",
     "webpack-cli": "^5.1.4",
     "webpack-remove-empty-scripts": "^1.0.4"
-  }
+  },
+  "hooks": "./hooks.json"
 }
