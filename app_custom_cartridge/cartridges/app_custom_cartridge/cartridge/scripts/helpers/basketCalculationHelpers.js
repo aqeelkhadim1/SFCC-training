@@ -1,19 +1,47 @@
 'use strict';
 
+/* global customer */
+
+var TaxMgr = require('dw/order/TaxMgr');
 var base = module.superModule;
+var loyalty = require('*/cartridge/scripts/helpers/loyalty');
 var orderGiftWrapping = require('*/cartridge/scripts/helpers/orderGiftWrapping');
 
 /**
- * Calculate basket totals with the wrapping fee applied after promotions and base tax calculation.
+ * Recalculate promotions and taxes, retaining the existing wrapping fee calculation.
  * @param {dw.order.Basket} basket - current basket
  */
 function calculateTotals(basket) {
     orderGiftWrapping.prepareCalculation(basket);
+    loyalty.removeRedemptionAdjustments(basket);
+
+    var custom = basket.custom;
+    var selectedPoints = loyalty.getSelectedPoints(basket);
+    if (selectedPoints && TaxMgr.getTaxationPolicy() === TaxMgr.TAX_POLICY_GROSS) {
+        // Refresh the tax-exclusive merchandise value before applying a discount to gross prices.
+        custom.loyaltyPointsToRedeem = 0;
+        base.calculateTotals(basket);
+        custom.loyaltyPointsToRedeem = selectedPoints;
+    }
+
     base.calculateTotals(basket);
+    if (selectedPoints && !loyalty.getRedemptionAdjustments(basket).length) {
+        custom.loyaltyPointsToRedeem = 0;
+    }
     orderGiftWrapping.applyAdjustment(basket);
 }
 
+/**
+ * Synchronize the discount between native promotions and tax calculation.
+ * @param {dw.order.Basket} basket - current basket
+ * @returns {Object} tax calculation data from the inherited provider
+ */
+function calculateTaxes(basket) {
+    loyalty.syncRedemption(basket, typeof customer === 'undefined' ? null : customer);
+    return base.calculateTaxes(basket);
+}
+
 module.exports = {
-    calculateTaxes: base.calculateTaxes,
+    calculateTaxes: calculateTaxes,
     calculateTotals: calculateTotals
 };

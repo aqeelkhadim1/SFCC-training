@@ -22,6 +22,8 @@
     </div>
 </div>
 
+<isinclude template="checkout/loyalty/discount" />
+
 <!--- Shipping Cost --->
 <div class="row leading-lines shipping-item">
     <div class="col-6 start-lines">
@@ -70,4 +72,6 @@
         <p class="text-end"><span class="grand-total-sum">${pdict.order.totals.grandTotal}</span></p>
     </div>
 </div>
+
+<isinclude template="checkout/loyalty/redemption" />
 
