@@ -189,10 +189,6 @@ function removeRedemptionAdjustments(basket) {
 }
 
 function getRedemptionError(basket, shopper, preferences) {
-    var System = require('dw/system/System');
-    if (System.getInstanceType() !== System.DEVELOPMENT_SYSTEM) {
-        return 'redemption-preview-unavailable';
-    }
     var eligibilityError = getEligibilityError(shopper, preferences);
     if (eligibilityError) {
         return eligibilityError;
