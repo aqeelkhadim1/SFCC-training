@@ -7,19 +7,10 @@ var MAX_POINTS = 2147483647;
 var GIFT_WRAP_IDS = ['ORDER_GIFT_WRAP', 'order-gift-wrapping'];
 var DISCOUNT_ID = 'LOYALTY_DISCOUNT';
 
-/**
- * Check the range of a B2C Commerce Integer points attribute.
- * @param {number} value - points value
- * @returns {boolean} whether the value is a nonnegative integer in range
- */
 function isPointCount(value) {
     return typeof value === 'number' && value >= 0 && value <= MAX_POINTS && Math.floor(value) === value;
 }
 
-/**
- * Read and validate the site's loyalty settings.
- * @returns {Object} enabled flag, rates, minimum redemption, and configuration validity
- */
 function getPreferences() {
     var site = Site.getCurrent();
     var enabled = site.getCustomPreferenceValue('enableLoyaltyProgram');
@@ -39,22 +30,12 @@ function getPreferences() {
     };
 }
 
-/**
- * Sum unused points across validated earning entries.
- * @param {Array} entries - validated ledger entries in earning order
- * @returns {number} total available points
- */
 function getAvailablePoints(entries) {
     return entries.reduce(function (total, entry) {
         return total + (entry.earnedPoints - entry.usedPoints);
     }, 0);
 }
 
-/**
- * Read the ledger and check that it agrees with the stored balance.
- * @param {dw.customer.Profile} profile - customer profile
- * @returns {Object} success with entries and balance, or a failure reason
- */
 function readHistory(profile) {
     if (!profile || !profile.custom) {
         return { ok: false, reason: 'missing-profile' };
@@ -96,11 +77,6 @@ function readHistory(profile) {
     return { ok: true, entries: entries, balance: balance };
 }
 
-/**
- * Read discounted merchandise excluding tax, shipping, and wrapping fees.
- * @param {dw.order.LineItemCtnr} container - calculated basket or order
- * @returns {?dw.value.Money} eligible net merchandise or null when unavailable
- */
 function getNetMerchandise(container) {
     var merchandise = container.getAdjustedMerchandizeTotalNetPrice();
     if (!merchandise.available) {
@@ -120,12 +96,6 @@ function getNetMerchandise(container) {
     return merchandise;
 }
 
-/**
- * Calculate whole points on discounted net merchandise, excluding wrapping fees.
- * @param {dw.order.Order} order - order with calculated totals and adjustment tax
- * @param {Object} preferences - loyalty settings from getPreferences
- * @returns {?number} earned points, or null for unusable totals or configuration
- */
 function calculateEarnedPoints(order, preferences) {
     if (!preferences.valid || !order) {
         return null;
@@ -142,13 +112,6 @@ function calculateEarnedPoints(order, preferences) {
     return isPointCount(earnedPoints) ? earnedPoints : null;
 }
 
-/**
- * Convert a whole redemption increment into a positive discount amount.
- * @param {number} points - points to convert
- * @param {string} currencyCode - eligible merchandise currency
- * @param {Object} preferences - loyalty settings from getPreferences
- * @returns {?dw.value.Money} discount amount, or null for invalid input
- */
 function calculateDiscount(points, currencyCode, preferences) {
     if (!preferences.valid || !isPointCount(points) || points % preferences.redemptionRate !== 0) {
         return null;
@@ -156,12 +119,6 @@ function calculateDiscount(points, currencyCode, preferences) {
     return new Money(points / preferences.redemptionRate, currencyCode);
 }
 
-/**
- * Check program configuration and identify an eligible shopper.
- * @param {dw.customer.Customer} customer - current native storefront customer
- * @param {Object} preferences - loyalty settings from getPreferences
- * @returns {?string} reason eligibility failed, or null on success
- */
 function getEligibilityError(customer, preferences) {
     if (!preferences.valid) {
         return 'invalid-preferences';
@@ -173,14 +130,6 @@ function getEligibilityError(customer, preferences) {
         ? null : 'ineligible-customer';
 }
 
-/**
- * Validate a shopper's requested redemption against the ledger and applicable merchandise.
- * @param {number} points - requested whole points, where zero clears redemption
- * @param {dw.customer.Customer} customer - authenticated basket owner, verified by the caller
- * @param {dw.value.Money} eligibleAmount - server-calculated cap before this loyalty discount
- * @param {Object} preferences - loyalty settings from getPreferences
- * @returns {Object} accepted points and discount, or a failure reason
- */
 function validateRedemption(points, customer, eligibleAmount, preferences) {
     var eligibilityError = getEligibilityError(customer, preferences);
     if (eligibilityError) {
@@ -214,11 +163,6 @@ function validateRedemption(points, customer, eligibleAmount, preferences) {
     return { ok: true, points: points, discount: discount };
 }
 
-/**
- * Find the custom loyalty adjustments before changing the basket collection.
- * @param {dw.order.LineItemCtnr} container - current basket or order
- * @returns {Array} matching adjustments
- */
 function getRedemptionAdjustments(container) {
     var adjustments = [];
     var iterator = container.getPriceAdjustments().iterator();
@@ -231,11 +175,6 @@ function getRedemptionAdjustments(container) {
     return adjustments;
 }
 
-/**
- * Get the merchandise cap before the existing loyalty discount.
- * @param {dw.order.LineItemCtnr} basket - calculated basket or order
- * @returns {?dw.value.Money} tax-exclusive merchandise or null when unavailable
- */
 function getEligibleMerchandiseAmount(basket) {
     var merchandise = getNetMerchandise(basket);
     return getRedemptionAdjustments(basket).reduce(function (amount, adjustment) {
@@ -243,23 +182,12 @@ function getEligibleMerchandiseAmount(basket) {
     }, merchandise);
 }
 
-/**
- * Remove loyalty discounts from the basket before evaluating promotions.
- * @param {dw.order.Basket} basket - current basket
- */
 function removeRedemptionAdjustments(basket) {
     getRedemptionAdjustments(basket).forEach(function (adjustment) {
         basket.removePriceAdjustment(adjustment);
     });
 }
 
-/**
- * Check basket ownership and gate the unfinished redemption flow to development instances.
- * @param {dw.order.Basket} basket - current basket
- * @param {dw.customer.Customer} shopper - current storefront customer
- * @param {Object} preferences - site loyalty preferences
- * @returns {?string} rejection reason, or null on success
- */
 function getRedemptionError(basket, shopper, preferences) {
     var System = require('dw/system/System');
     if (System.getInstanceType() !== System.DEVELOPMENT_SYSTEM) {
@@ -272,12 +200,6 @@ function getRedemptionError(basket, shopper, preferences) {
     return basket.customerNo && shopper.profile.customerNo === basket.customerNo ? null : 'ineligible-customer';
 }
 
-/**
- * Read the current redemption state for checkout rendering.
- * @param {dw.order.Basket} basket - current storefront basket
- * @param {dw.customer.Customer} shopper - current storefront customer
- * @returns {?Object} display state for an eligible shopper
- */
 function getCheckoutState(basket, shopper) {
     var preferences = getPreferences();
     if (getRedemptionError(basket, shopper, preferences)) {
@@ -296,14 +218,6 @@ function getCheckoutState(basket, shopper) {
     };
 }
 
-/**
- * Validate selected points and their actual discount on a calculated basket or order.
- * @param {dw.order.LineItemCtnr} container - calculated basket or order
- * @param {number} points - selected points stored on the container
- * @param {dw.customer.Customer} shopper - current storefront customer
- * @param {Object} preferences - site loyalty preferences
- * @returns {Object} validated redemption or rejection reason
- */
 function validateAppliedRedemption(container, points, shopper, preferences) {
     var error = getRedemptionError(container, shopper, preferences);
     if (error) {
@@ -325,11 +239,6 @@ function validateAppliedRedemption(container, points, shopper, preferences) {
     return result;
 }
 
-/**
- * Revalidate the basket selection after promotions and synchronize one custom discount.
- * @param {dw.order.Basket} basket - basket in a calculation transaction
- * @param {dw.customer.Customer} shopper - current storefront customer
- */
 function syncRedemption(basket, shopper) {
     var custom = basket.custom;
     var points = custom.loyaltyPointsToRedeem;
@@ -359,14 +268,6 @@ function syncRedemption(basket, shopper) {
     adjustment.setPriceValue(-result.discount.value);
 }
 
-/**
- * Apply or remove a preview selection and recalculate without changing the profile.
- * @param {dw.order.Basket} basket - current basket
- * @param {dw.customer.Customer} shopper - current storefront customer
- * @param {string} action - apply or remove
- * @param {string} rawPoints - whole points from the form for apply
- * @returns {Object} updated loyalty state or a rejection reason
- */
 function updateRedemption(basket, shopper, action, rawPoints) {
     if (!basket) {
         return { ok: false, reason: 'missing-basket' };
@@ -421,12 +322,6 @@ function updateRedemption(basket, shopper, action, rawPoints) {
     }
 }
 
-/**
- * Allocate redemption against oldest earnings first without modifying the input ledger.
- * @param {Array} entries - validated ledger entries in earning order
- * @param {number} points - points to deduct
- * @returns {?Array} updated entries, or null if the deduction cannot be satisfied
- */
 function deductFIFO(entries, points) {
     if (!isPointCount(points) || points > getAvailablePoints(entries)) {
         return null;
@@ -447,27 +342,12 @@ function deductFIFO(entries, points) {
     });
 }
 
-/**
- * Check for a previously processed order, including entries with zero earnings.
- * @param {Array} entries - validated ledger entries
- * @param {string} orderNo - native order number
- * @returns {boolean} whether the order is present in the ledger
- */
 function hasProcessedOrder(entries, orderNo) {
     return entries.some(function (entry) {
         return entry.orderId === orderNo;
     });
 }
 
-/**
- * Apply an order to the ledger inside the caller's placement transaction.
- * @param {dw.customer.Customer} customer - current native customer verified to own the order
- * @param {string} orderNo - native order number
- * @param {number} redeemedPoints - final validated redemption for the order
- * @param {number} earnedPoints - points earned on the order
- * @param {Object} preferences - loyalty settings from getPreferences
- * @returns {Object} updated balance on success, or a failure reason with no profile writes
- */
 function updateProfileLoyalty(customer, orderNo, redeemedPoints, earnedPoints, preferences) {
     var eligibilityError = getEligibilityError(customer, preferences);
     if (eligibilityError) {
@@ -503,14 +383,6 @@ function updateProfileLoyalty(customer, orderNo, redeemedPoints, earnedPoints, p
     return { ok: true, balance: balance };
 }
 
-/**
- * Apply a checkout redemption request and prepare its AJAX response.
- * @param {?dw.order.Basket} basket - current basket
- * @param {dw.customer.Customer} shopper - current storefront customer
- * @param {string} action - apply or remove
- * @param {string} points - submitted points for apply
- * @returns {Object} HTTP status and response body
- */
 function updateRedemptionResponse(basket, shopper, action, points) {
     var result = updateRedemption(basket, shopper, action, points);
     if (!result.ok) {
