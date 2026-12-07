@@ -1,0 +1,26 @@
+<isdecorate template="common/layout/page">
+    <isscript>
+        var assets = require('*/cartridge/scripts/assets.js');
+        assets.addCss('/css/wishlist.css');
+        assets.addCss('/css/login.css');
+        assets.addJs('/js/wishlist.js');
+    </isscript>
+
+    <div class="hero slant-down login-banner">
+        <h1 class="page-title">${Resource.msg('wishlist.hero.image.header', 'wishlist', null)}</h1>
+    </div>
+
+    <div class="container my-3">
+        <isinclude template="components/breadcrumbs/pageBreadcrumbs" />
+        <isif condition="${pdict.privateList}">
+            <div class="alert alert-warning text-center my-4" role="status">${pdict.errorMsg}</div>
+        <iselse>
+            <isinclude template="wishlist/components/wishlist" />
+        </isif>
+        <div class="text-center mt-3">
+            <a class="btn btn-outline-primary btn-sm" href="${URLUtils.https('Wishlist-Search')}">
+                ${Resource.msg('text.link.find.another.wl', 'wishlist', null)}
+            </a>
+        </div>
+    </div>
+</isdecorate>

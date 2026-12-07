@@ -1,0 +1,41 @@
+<div class="${pdict.wishlistFragment ? 'wishlist-fragment' : 'wishlistItemCards'}" data-error-msg="${Resource.msg('wishlist.remove.error', 'wishlist', null)}">
+    <isif condition="${pdict.wishlist && pdict.wishlist.items.length > 0}">
+        <div class="row ${pdict.loggedIn ? 'row-cols-1 row-cols-sm-2 row-cols-lg-3' : 'row-cols-1 row-cols-xl-2'} g-3">
+            <isloop items="${pdict.wishlist.items}" var="item">
+                <isif condition="${!pdict.wishlist.publicView || item.publicItem}">
+                    <div class="col">
+                        <isif condition="${!!item.bundle}">
+                            <isinclude template="wishlist/productCard/wishlistBundleCard" />
+                        <iselse/>
+                            <isinclude template="wishlist/components/wishlistProductCard" />
+                        </isif>
+                    </div>
+                </isif>
+            </isloop>
+        </div>
+
+        <isif condition="${pdict.wishlist.showMore}">
+            <div class="text-center mt-4">
+                <button type="button" class="btn btn-outline-primary more-wl-items">
+                    ${Resource.msg('text.link.show.more.results.wl', 'wishlist', null)}
+                </button>
+            </div>
+        </isif>
+
+        <div class="mt-4">
+            <isset name="shareLinks" value="${pdict.socialLinks}" scope="page" />
+            <isinclude template="wishlist/components/socialsharing" />
+        </div>
+    <iselse/>
+        <div class="card border-0 bg-light py-5 text-center">
+            <i class="fa fa-heart-o fa-2x text-muted mb-2" aria-hidden="true"></i>
+            <p class="mb-0 text-muted" role="status">${Resource.msg('wishlist.empty.text', 'wishlist', null)}</p>
+        </div>
+    </isif>
+
+    <span class="wishlistItemCardsData" hidden
+        data-uuid="${pdict.wishlist ? pdict.wishlist.UUID : ''}"
+        data-href="${URLUtils.url('Wishlist-MoreList')}"
+        data-page-number="${pdict.wishlist ? pdict.wishlist.pageNumber || 1 : 1}"
+        data-public-view="${pdict.wishlist ? pdict.wishlist.publicView : false}"></span>
+</div>

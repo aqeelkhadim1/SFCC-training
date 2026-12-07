@@ -1,0 +1,15 @@
+<isif condition="${pdict.publicOption}">
+    <div class="form-check mb-2">
+        <input class="form-check-input js-wishlist-item-visibility" type="checkbox" value="true"
+            id="isPublic-${item.UUID}" name="isPublic-${item.UUID}"
+            data-id="${item.UUID}"
+            data-list-id="${pdict.wishlist.UUID}"
+            data-url="${URLUtils.url('ProductList-TogglePublic', 'type', 10)}"
+            data-error-msg="${Resource.msg('list.togglepublic.error.msg', 'productlist', null)}"
+            ${item.master || !item.publicItem ? 'checked="checked"' : ''}
+            ${item.master ? 'disabled="disabled"' : ''} />
+        <label for="isPublic-${item.UUID}" class="form-check-label small">
+            ${Resource.msg('checkbox.makePublic', 'wishlist', null)}
+        </label>
+    </div>
+</isif>

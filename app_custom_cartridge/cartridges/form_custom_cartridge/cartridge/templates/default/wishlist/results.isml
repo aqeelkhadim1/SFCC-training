@@ -1,0 +1,70 @@
+<isdecorate template="common/layout/page">
+    <isscript>
+        var assets = require('*/cartridge/scripts/assets.js');
+        assets.addCss('/css/wishlist.css');
+        assets.addCss('/css/login.css');
+        assets.addJs('/js/wishlist.js');
+    </isscript>
+
+    <div class="hero slant-down login-banner">
+        <h1 class="page-title">${Resource.msg('txt.banner.wishlist.search', 'wishlist', null)}</h1>
+    </div>
+
+    <div class="container my-4">
+        <isinclude template="components/breadcrumbs/pageBreadcrumbs" />
+
+        <div class="row justify-content-center">
+            <div class="col-12 col-md-8 col-lg-6">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h2 class="h4 mb-0">${Resource.msg('txt.heading.wl.search.results', 'wishlist', null)}</h2>
+                    <p id="result-count" class="text-muted mb-0">
+                        ${Resource.msgf('txt.heading.wl.search.results.count', 'wishlist', null, pdict.results.total)}
+                    </p>
+                </div>
+
+                <div class="card shadow-sm">
+                    <div class="card-body p-4">
+                        <div class="wl-hits">
+                            <isif condition="${pdict.results.hits && pdict.results.hits.length > 0}">
+                                <isloop items="${pdict.results.hits}" var="hit">
+                                    <!--- START: keep selectors compatible with wishlist.js moreWLSearchResults --->
+                                    <div class="row wl-hit py-2 border-bottom align-items-center">
+                                        <div class="text-start col-6">
+                                            ${hit.firstName} ${hit.lastName}
+                                        </div>
+                                        <div class="text-end col-6">
+                                            <a href="${hit.url}" title="${hit.urlTitle}" data-id="${hit.id}">
+                                                ${hit.urlText}
+                                            </a>
+                                        </div>
+                                    </div>
+                                    <!--- END: keep selectors compatible with wishlist.js moreWLSearchResults --->
+                                </isloop>
+                            <iselse/>
+                                <p class="text-muted text-center mb-0">${Resource.msg('wishlist.search.noresults', 'wishlist', null)}</p>
+                            </isif>
+                        </div>
+
+                        <div class="find-another-wl text-center mt-4">
+                            <isif condition="${pdict.results.showMore}">
+                                <div class="d-grid mb-3">
+                                    <button type="button" class="btn btn-primary more-wl-results"
+                                        data-url="${URLUtils.url('Wishlist-MoreResults')}"
+                                        data-search-fname="${pdict.results.firstName}"
+                                        data-search-lname="${pdict.results.lastName}"
+                                        data-page-number="${pdict.results.pageNumber}"
+                                        aria-label="more">
+                                        ${Resource.msg('text.link.show.more.results.wl', 'wishlist', null)}
+                                    </button>
+                                </div>
+                            </isif>
+                            <a href="${URLUtils.url('Wishlist-Search')}" class="btn btn-outline-primary btn-sm">
+                                ${Resource.msg('text.link.find.another.wl', 'wishlist', null)}
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</isdecorate>

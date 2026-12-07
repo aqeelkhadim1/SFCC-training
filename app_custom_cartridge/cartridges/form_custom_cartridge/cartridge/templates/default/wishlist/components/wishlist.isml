@@ -1,0 +1,31 @@
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-10">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h2 class="wishlist-owner h4 mb-0">${Resource.msgf('wishlist.owner.name', 'wishlist', null, pdict.wishlist.owner.firstName)}</h2>
+            <isif condition="${!pdict.wishlist.publicView && pdict.wishlist.items.length > 0}">
+                <div class="form-check wishlist-hide js-wishlist-delete-control mb-0">
+                    <input ${!pdict.wishlist.publicList ? 'checked="checked"' : ''} class="form-check-input" type="checkbox"
+                        id="isPublicList" name="isPublicList"
+                        data-id="${pdict.wishlist.UUID}"
+                        data-url="${URLUtils.url('ProductList-TogglePublic', 'type', 10)}" />
+                    <label for="isPublicList" class="form-check-label">
+                        ${Resource.msg('checkbox.makePublic', 'wishlist', null)}
+                    </label>
+                </div>
+            </isif>
+        </div>
+
+        <isinclude template="wishlist/components/list" />
+
+        <isif condition="${!pdict.wishlist.publicView}">
+            <div class="d-flex justify-content-center gap-3 mt-4">
+                <a class="btn btn-link" href="${URLUtils.https('Wishlist-Search')}">
+                    ${Resource.msg('txt.heading.wishlist.search', 'wishlist', null)}
+                </a>
+                <a class="btn btn-link" href="${URLUtils.https('Account-Show')}">
+                    ${Resource.msg('link.wishlist.myaccount', 'wishlist', null)}
+                </a>
+            </div>
+        </isif>
+    </div>
+</div>
