@@ -10,6 +10,7 @@
     "watch": "node app_custom_cartridge/scripts/watch.js"
   },
   "dependencies": {
-    "codex": "^0.2.3"
+    "codex": "^0.2.3",
+    "run": "^2.1.14"
   }
 }
