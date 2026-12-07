@@ -1,9 +1,12 @@
 'use strict';
 
 var Money = require('dw/value/Money');
+var Resource = require('dw/web/Resource');
 var Site = require('dw/system/Site');
+var Transaction = require('dw/system/Transaction');
 
 var MAX_POINTS = 2147483647;
+var EARNING_RATE = 0.1;
 var GIFT_WRAP_IDS = ['ORDER_GIFT_WRAP', 'order-gift-wrapping'];
 var DISCOUNT_ID = 'LOYALTY_DISCOUNT';
 
@@ -14,26 +17,17 @@ function isPointCount(value) {
 function getPreferences() {
     var site = Site.getCurrent();
     var enabled = site.getCustomPreferenceValue('enableLoyaltyProgram');
-    var earningRate = site.getCustomPreferenceValue('loyaltyPointsEarningRate');
     var redemptionRate = site.getCustomPreferenceValue('loyaltyPointsRedemptionRate');
     var minimumRedemption = site.getCustomPreferenceValue('minimumLoyaltyPointsRedemption');
 
     return {
         enabled: enabled === true,
         valid: typeof enabled === 'boolean'
-            && typeof earningRate === 'number' && earningRate > 0 && earningRate < Infinity
             && isPointCount(redemptionRate) && redemptionRate > 0
             && isPointCount(minimumRedemption) && minimumRedemption > 0,
-        earningRate: earningRate,
         redemptionRate: redemptionRate,
         minimumRedemption: minimumRedemption
     };
-}
-
-function getAvailablePoints(entries) {
-    return entries.reduce(function (total, entry) {
-        return total + (entry.earnedPoints - entry.usedPoints);
-    }, 0);
 }
 
 function readHistory(profile) {
@@ -74,7 +68,7 @@ function readHistory(profile) {
     if (!isPointCount(balance) || balance !== (storedBalance == null ? 0 : storedBalance)) {
         return { ok: false, reason: 'inconsistent-balance' };
     }
-    return { ok: true, entries: entries, balance: balance };
+    return { ok: true, entries: entries, balance: balance, orderIds: seenOrders };
 }
 
 function getNetMerchandise(container) {
@@ -96,71 +90,48 @@ function getNetMerchandise(container) {
     return merchandise;
 }
 
-function calculateEarnedPoints(order, preferences) {
-    if (!preferences.valid || !order) {
-        return null;
-    }
-    if (!preferences.enabled) {
-        return 0;
-    }
-
-    var merchandise = getNetMerchandise(order);
-    if (!merchandise) {
-        return null;
-    }
-    var earnedPoints = Math.max(0, Math.floor(merchandise.decimalValue.multiply(preferences.earningRate).get()));
-    return isPointCount(earnedPoints) ? earnedPoints : null;
+function isLoyaltyCustomer(container, shopper) {
+    return Boolean(shopper && shopper.authenticated && shopper.registered && shopper.profile
+        && container.customerNo && shopper.profile.customerNo === container.customerNo);
 }
 
-function calculateDiscount(points, currencyCode, preferences) {
-    if (!preferences.valid || !isPointCount(points) || points % preferences.redemptionRate !== 0) {
-        return null;
-    }
-    return new Money(points / preferences.redemptionRate, currencyCode);
-}
-
-function getEligibilityError(customer, preferences) {
+function getRedemptionError(container, shopper, preferences) {
     if (!preferences.valid) {
         return 'invalid-preferences';
     }
     if (!preferences.enabled) {
         return 'program-disabled';
     }
-    return customer && customer.authenticated && customer.registered && customer.profile
-        ? null : 'ineligible-customer';
+    return isLoyaltyCustomer(container, shopper) ? null : 'ineligible-customer';
 }
 
-function validateRedemption(points, customer, eligibleAmount, preferences) {
-    var eligibilityError = getEligibilityError(customer, preferences);
-    if (eligibilityError) {
-        return { ok: false, reason: eligibilityError };
-    }
+function validateRedemption(points, shopper, eligibleAmount, preferences, history) {
     if (!isPointCount(points)) {
         return { ok: false, reason: 'invalid-points' };
     }
     if (points === 0) {
-        return { ok: true, points: 0, discount: null };
+        return { ok: true, discount: null };
     }
     if (points < preferences.minimumRedemption || points % preferences.redemptionRate !== 0) {
         return { ok: false, reason: 'invalid-redemption-increment' };
     }
 
-    var history = readHistory(customer.profile);
-    if (!history.ok) {
-        return history;
+    var ledger = history || readHistory(shopper.profile);
+    if (!ledger.ok) {
+        return ledger;
     }
-    if (points > history.balance) {
+    if (points > ledger.balance) {
         return { ok: false, reason: 'insufficient-points' };
     }
     if (!eligibleAmount || !eligibleAmount.available || eligibleAmount.value <= 0) {
         return { ok: false, reason: 'invalid-eligible-amount' };
     }
 
-    var discount = calculateDiscount(points, eligibleAmount.currencyCode, preferences);
+    var discount = new Money(points / preferences.redemptionRate, eligibleAmount.currencyCode);
     if (discount.compareTo(eligibleAmount) > 0) {
         return { ok: false, reason: 'discount-exceeds-eligible-amount' };
     }
-    return { ok: true, points: points, discount: discount };
+    return { ok: true, discount: discount };
 }
 
 function getRedemptionAdjustments(container) {
@@ -175,25 +146,21 @@ function getRedemptionAdjustments(container) {
     return adjustments;
 }
 
-function getEligibleMerchandiseAmount(basket) {
-    var merchandise = getNetMerchandise(basket);
-    return getRedemptionAdjustments(basket).reduce(function (amount, adjustment) {
+function getEligibleMerchandiseAmount(container, adjustments) {
+    return (adjustments || getRedemptionAdjustments(container)).reduce(function (amount, adjustment) {
         return amount && adjustment.netPrice.available ? amount.subtract(adjustment.netPrice) : null;
-    }, merchandise);
+    }, getNetMerchandise(container));
+}
+
+function matchesDiscount(adjustment, discount) {
+    var price = adjustment.basePrice;
+    return price.available && price.currencyCode === discount.currencyCode && price.value === -discount.value;
 }
 
 function removeRedemptionAdjustments(basket) {
     getRedemptionAdjustments(basket).forEach(function (adjustment) {
         basket.removePriceAdjustment(adjustment);
     });
-}
-
-function getRedemptionError(basket, shopper, preferences) {
-    var eligibilityError = getEligibilityError(shopper, preferences);
-    if (eligibilityError) {
-        return eligibilityError;
-    }
-    return basket.customerNo && shopper.profile.customerNo === basket.customerNo ? null : 'ineligible-customer';
 }
 
 function getCheckoutState(basket, shopper) {
@@ -203,18 +170,15 @@ function getCheckoutState(basket, shopper) {
     }
 
     var history = readHistory(shopper.profile);
-    var adjustments = getRedemptionAdjustments(basket);
-    var adjustment = adjustments.length === 1 ? adjustments[0] : null;
     return {
         availablePoints: history.ok ? history.balance : null,
-        selectedPoints: adjustment ? basket.custom.loyaltyPointsToRedeem || 0 : 0,
-        discount: adjustment ? adjustment.basePrice : null,
+        selectedPoints: getRedemptionAdjustments(basket).length === 1 ? basket.custom.loyaltyPointsToRedeem || 0 : 0,
         redemptionRate: preferences.redemptionRate,
         minimumRedemption: preferences.minimumRedemption
     };
 }
 
-function validateAppliedRedemption(container, points, shopper, preferences) {
+function validateAppliedRedemption(container, points, shopper, preferences, history) {
     var error = getRedemptionError(container, shopper, preferences);
     if (error) {
         return { ok: false, reason: error };
@@ -223,13 +187,9 @@ function validateAppliedRedemption(container, points, shopper, preferences) {
     if (!points || adjustments.length !== 1) {
         return { ok: false, reason: 'invalid-redemption-adjustment' };
     }
-    var result = validateRedemption(points, shopper, getEligibleMerchandiseAmount(container), preferences);
-    if (!result.ok) {
-        return result;
-    }
-    var price = adjustments[0].basePrice;
-    if (!price.available || price.currencyCode !== result.discount.currencyCode
-        || price.value !== -result.discount.value) {
+    var eligibleAmount = getEligibleMerchandiseAmount(container, adjustments);
+    var result = validateRedemption(points, shopper, eligibleAmount, preferences, history);
+    if (result.ok && !matchesDiscount(adjustments[0], result.discount)) {
         return { ok: false, reason: 'invalid-redemption-adjustment' };
     }
     return result;
@@ -245,19 +205,17 @@ function syncRedemption(basket, shopper) {
 
     var preferences = getPreferences();
     var result = points && !getRedemptionError(basket, shopper, preferences)
-        ? validateRedemption(points, shopper, getEligibleMerchandiseAmount(basket), preferences) : null;
+        ? validateRedemption(points, shopper, getEligibleMerchandiseAmount(basket, adjustments), preferences) : null;
+    var adjustment = result && result.ok ? adjustments.shift() : null;
+    adjustments.forEach(function (existingAdjustment) {
+        basket.removePriceAdjustment(existingAdjustment);
+    });
     if (!result || !result.ok) {
-        removeRedemptionAdjustments(basket);
         custom.loyaltyPointsToRedeem = 0;
         return;
     }
 
-    var adjustment = adjustments.shift();
-    adjustments.forEach(function (duplicate) {
-        basket.removePriceAdjustment(duplicate);
-    });
     if (!adjustment) {
-        var Resource = require('dw/web/Resource');
         adjustment = basket.createPriceAdjustment(DISCOUNT_ID);
         adjustment.setLineItemText(Resource.msg('label.loyalty.discount', 'loyalty', null));
     }
@@ -266,159 +224,111 @@ function syncRedemption(basket, shopper) {
 
 function updateRedemption(basket, shopper, action, rawPoints) {
     if (!basket) {
-        return { ok: false, reason: 'missing-basket' };
+        return 'missing-basket';
     }
-    var points = 0;
-    if (action === 'apply' && typeof rawPoints === 'string' && /^[0-9]+$/.test(rawPoints)) {
-        points = Number(rawPoints);
-    }
-    if (action !== 'remove' && (action !== 'apply' || points === 0)) {
-        return { ok: false, reason: 'invalid-redemption-request' };
+    var points = action === 'apply' && typeof rawPoints === 'string' && /^[0-9]+$/.test(rawPoints)
+        ? Number(rawPoints) : 0;
+    if (action !== 'remove' && !points) {
+        return 'invalid-redemption-request';
     }
 
     var preferences = getPreferences();
     var eligibilityError = getRedemptionError(basket, shopper, preferences);
     if (eligibilityError) {
-        return { ok: false, reason: eligibilityError };
+        return eligibilityError;
     }
 
     var basketCalculationHelpers = require('*/cartridge/scripts/helpers/basketCalculationHelpers');
-    var Transaction = require('dw/system/Transaction');
     var calculationMismatch = false;
     try {
         return Transaction.wrap(function () {
-            var result = validateRedemption(points, shopper, points ? getEligibleMerchandiseAmount(basket) : null, preferences);
+            var eligibleAmount = points ? getEligibleMerchandiseAmount(basket) : null;
+            var result = validateRedemption(points, shopper, eligibleAmount, preferences);
             if (!result.ok) {
-                return result;
+                return result.reason;
             }
             var custom = basket.custom;
             custom.loyaltyPointsToRedeem = points;
             basketCalculationHelpers.calculateTotals(basket);
 
             var adjustments = getRedemptionAdjustments(basket);
-            var adjustment = adjustments[0];
             if (custom.loyaltyPointsToRedeem !== points || adjustments.length !== (points ? 1 : 0)
-                || (adjustment && adjustment.basePrice.value !== -result.discount.value)) {
+                || (points && !matchesDiscount(adjustments[0], result.discount))) {
                 calculationMismatch = true;
                 throw new Error('The basket calculation did not apply the requested redemption.');
             }
-            var history = readHistory(shopper.profile);
-            return {
-                ok: true,
-                selectedPoints: points,
-                availablePoints: history.ok ? history.balance : null,
-                discountAmount: adjustment ? -adjustment.basePrice.value : 0
-            };
+            return null;
         });
     } catch (e) {
         if (!calculationMismatch) {
             throw e;
         }
-        return { ok: false, reason: 'redemption-calculation-changed' };
+        return 'redemption-calculation-changed';
     }
 }
 
-function deductFIFO(entries, points) {
-    if (!isPointCount(points) || points > getAvailablePoints(entries)) {
-        return null;
+function recordOrderPoints(order, shopper, preferences, hasRedemption) {
+    var error = getRedemptionError(order, shopper, preferences);
+    if (error) {
+        throw new Error('Loyalty is unavailable: ' + error);
     }
 
-    var remaining = points;
-    return entries.map(function (entry) {
-        var used = Math.min(remaining, entry.earnedPoints - entry.usedPoints);
-        remaining -= used;
-        if (used === 0) {
-            return entry;
-        }
-        return {
-            orderId: entry.orderId,
-            earnedPoints: entry.earnedPoints,
-            usedPoints: entry.usedPoints + used
-        };
-    });
-}
-
-function hasProcessedOrder(entries, orderNo) {
-    return entries.some(function (entry) {
-        return entry.orderId === orderNo;
-    });
-}
-
-function updateProfileLoyalty(customer, orderNo, redeemedPoints, earnedPoints, preferences) {
-    var eligibilityError = getEligibilityError(customer, preferences);
-    if (eligibilityError) {
-        return { ok: false, reason: eligibilityError };
-    }
-    if (typeof orderNo !== 'string' || !orderNo.trim() || !isPointCount(earnedPoints)
-        || !isPointCount(redeemedPoints)
-        || (redeemedPoints > 0 && (redeemedPoints < preferences.minimumRedemption
-            || redeemedPoints % preferences.redemptionRate !== 0))) {
-        return { ok: false, reason: 'invalid-order-entry' };
-    }
-
-    var profile = customer.profile;
-    var history = readHistory(profile);
+    var history = readHistory(shopper.profile);
     if (!history.ok) {
-        return history;
+        throw new Error('Loyalty history unavailable: ' + history.reason);
     }
-    if (hasProcessedOrder(history.entries, orderNo)) {
-        return { ok: false, reason: 'already-processed' };
-    }
-    if (redeemedPoints > history.balance) {
-        return { ok: false, reason: 'insufficient-points' };
+    var orderNo = order.orderNo;
+    if (typeof orderNo !== 'string' || !orderNo.trim() || history.orderIds[orderNo]) {
+        throw new Error('Loyalty requires a valid, unprocessed order number.');
     }
 
-    var balance = history.balance - redeemedPoints + earnedPoints;
-    if (!isPointCount(balance)) {
-        return { ok: false, reason: 'balance-out-of-range' };
+    var custom = order.custom;
+    var redeemedPoints = hasRedemption ? custom.loyaltyPointsRedeemed : 0;
+    var discountAmount = 0;
+    if (hasRedemption) {
+        var redemption = validateAppliedRedemption(order, redeemedPoints, shopper, preferences, history);
+        if (!redemption.ok || redemption.discount.value !== custom.loyaltyDiscountAmount) {
+            throw new Error('Order redemption no longer valid: ' + (redemption.reason || 'discount-changed'));
+        }
+        discountAmount = redemption.discount.value;
     }
-    var entries = deductFIFO(history.entries, redeemedPoints);
+
+    var merchandise = getNetMerchandise(order);
+    if (!merchandise) {
+        throw new Error('Loyalty merchandise total is unavailable.');
+    }
+    var earnedPoints = Math.max(0, Math.floor(merchandise.decimalValue.multiply(EARNING_RATE).get()));
+    var balance = history.balance - redeemedPoints + earnedPoints;
+    if (!isPointCount(earnedPoints) || !isPointCount(balance)) {
+        throw new Error('Unable to calculate the new loyalty balance.');
+    }
+
+    // Spend the oldest points before adding earnings from this order.
+    var entries = history.entries;
+    var remaining = redeemedPoints;
+    for (var i = 0; i < entries.length && remaining > 0; i++) {
+        var entry = entries[i];
+        var used = Math.min(remaining, entry.earnedPoints - entry.usedPoints);
+        entry.usedPoints += used;
+        remaining -= used;
+    }
     entries.push({ orderId: orderNo, earnedPoints: earnedPoints, usedPoints: 0 });
+    var profile = shopper.profile;
     profile.custom.loyaltyPointsHistory = JSON.stringify(entries);
     profile.custom.loyaltyPointsBalance = balance;
-    return { ok: true, balance: balance };
-}
-
-function updateRedemptionResponse(basket, shopper, action, points) {
-    var result = updateRedemption(basket, shopper, action, points);
-    if (!result.ok) {
-        var Resource = require('dw/web/Resource');
-        return {
-            statusCode: 400,
-            body: {
-                error: true,
-                reason: result.reason,
-                errorMessage: Resource.msg('error.loyalty.' + result.reason, 'loyalty',
-                    Resource.msg('error.loyalty.update', 'loyalty', null))
-            }
-        };
-    }
-
-    var Totals = require('*/cartridge/models/totals');
-    return {
-        statusCode: 200,
-        body: {
-            error: false,
-            totals: new Totals(basket),
-            loyalty: {
-                selectedPoints: result.selectedPoints,
-                availablePoints: result.availablePoints,
-                discountAmount: result.discountAmount
-            }
-        }
-    };
+    custom.loyaltyPointsEarned = earnedPoints;
+    custom.loyaltyPointsRedeemed = redeemedPoints;
+    custom.loyaltyDiscountAmount = discountAmount;
 }
 
 module.exports = {
     getPreferences: getPreferences,
-    readHistory: readHistory,
-    calculateEarnedPoints: calculateEarnedPoints,
+    isLoyaltyCustomer: isLoyaltyCustomer,
     getCheckoutState: getCheckoutState,
     validateAppliedRedemption: validateAppliedRedemption,
     getRedemptionAdjustments: getRedemptionAdjustments,
     removeRedemptionAdjustments: removeRedemptionAdjustments,
     syncRedemption: syncRedemption,
-    updateRedemptionResponse: updateRedemptionResponse,
-    hasProcessedOrder: hasProcessedOrder,
-    updateProfileLoyalty: updateProfileLoyalty
+    updateRedemption: updateRedemption,
+    recordOrderPoints: recordOrderPoints
 };

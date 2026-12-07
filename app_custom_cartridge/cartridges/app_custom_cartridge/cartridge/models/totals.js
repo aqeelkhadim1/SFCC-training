@@ -35,10 +35,10 @@ function Totals(lineItemContainer) {
         this.loyalty = state && {
             selectedPoints: state.selectedPoints,
             availablePoints: state.availablePoints,
-            rateLabel: Resource.msgf('label.loyalty.rate', 'loyalty', null, state.redemptionRate,
+            rateLabel: Resource.msgf(state.redemptionRate === 1 ? 'label.loyalty.rate.single' : 'label.loyalty.rate',
+                'loyalty', null, state.redemptionRate,
                 formatMoney(new Money(1, lineItemContainer.currencyCode))),
-            minimumLabel: Resource.msgf('label.loyalty.minimum', 'loyalty', null, state.minimumRedemption),
-            discountFormatted: state.discount && state.discount.available ? formatMoney(state.discount) : ''
+            minimumLabel: Resource.msgf('label.loyalty.minimum', 'loyalty', null, state.minimumRedemption)
         };
     }
 }
