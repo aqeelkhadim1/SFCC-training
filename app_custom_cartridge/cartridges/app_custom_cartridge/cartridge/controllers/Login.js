@@ -161,6 +161,17 @@ server.replace('OAuthReentry', server.middleware.get, server.middleware.https, c
             });
             return next();
         }
+
+        if (oauthProviderID === 'SHOPME_Google') {
+            try {
+                var HookMgr = require('dw/system/HookMgr');
+                if (HookMgr.hasHook(oauthProviderID)) {
+                    HookMgr.callHook(oauthProviderID, 'saveProfile', loggedInCustomer.getProfile(), externalProfile);
+                }
+            } catch (error) {
+                require('dw/system/Logger').warn('Google profile enrichment failed after sign-in.');
+            }
+        }
     } else {
         res.render('/error', {
             message: Resource.msg('error.oauth.login.failure', 'login', null)
