@@ -74,7 +74,7 @@ checkoutHelpers.validatePayment = function (req, basket) {
 
     var result = baseHelpers.validatePayment(req, basket);
     if (redemption && !result.error) {
-        requestData.loyaltyRedemptionValidated = true;
+        requestData.loyaltyValidatedRedemption = snapshot;
     }
     return result;
 };
@@ -102,11 +102,8 @@ function failUnplacedOrder(order) {
 checkoutHelpers.createOrder = function (basket) {
     var requestData = getRequestData();
     var redemption = getBasketRedemption(basket);
-    if (!redemption && !(requestData && requestData.loyaltyRedemptionValidated)) {
-        return baseHelpers.createOrder(basket);
-    }
-    if (!requestData || !requestData.loyaltyRedemptionValidated
-        || requestData.loyaltyRedemptionSnapshot !== JSON.stringify(redemption)) {
+    var validatedRedemption = requestData && requestData.loyaltyValidatedRedemption;
+    if ((redemption || validatedRedemption) && validatedRedemption !== JSON.stringify(redemption)) {
         if (requestData) {
             requestData.loyaltyRedemptionError = true;
         }
@@ -114,8 +111,8 @@ checkoutHelpers.createOrder = function (basket) {
     }
 
     var order = baseHelpers.createOrder(basket);
-    if (!order) {
-        return null;
+    if (!order || !redemption) {
+        return order;
     }
     try {
         Transaction.wrap(function () {
@@ -146,11 +143,9 @@ checkoutHelpers.createOrder = function (basket) {
 checkoutHelpers.placeOrder = function (order, fraudDetectionStatus) {
     var shopper = typeof customer === 'undefined' ? null : customer;
     var custom = order.custom;
-    var hasRedemption = custom.loyaltyPointsRedeemed || custom.loyaltyDiscountAmount
-        || loyalty.getRedemptionAdjustments(order).length;
-    var isEligibleShopper = shopper && shopper.authenticated && shopper.registered
-        && shopper.profile && shopper.profile.customerNo === order.customerNo;
-    if (!hasRedemption && !isEligibleShopper) {
+    var hasRedemption = Boolean(custom.loyaltyPointsRedeemed || custom.loyaltyDiscountAmount
+        || loyalty.getRedemptionAdjustments(order).length);
+    if (!hasRedemption && !loyalty.isLoyaltyCustomer(order, shopper)) {
         return baseHelpers.placeOrder(order, fraudDetectionStatus);
     }
 
@@ -164,42 +159,11 @@ checkoutHelpers.placeOrder = function (order, fraudDetectionStatus) {
 
     try {
         Transaction.wrap(function () {
-            var redeemedPoints = custom.loyaltyPointsRedeemed || 0;
-            var discountAmount = 0;
-            if (hasRedemption) {
-                var redemption = loyalty.validateAppliedRedemption(order, redeemedPoints, shopper, preferences);
-                if (!redemption.ok || redemption.discount.value !== custom.loyaltyDiscountAmount) {
-                    throw new Error('Order redemption no longer valid: ' + (redemption.reason || 'discount-changed'));
-                }
-                discountAmount = redemption.discount.value;
-            }
-
-            var history = loyalty.readHistory(shopper.profile);
-            if (!history.ok) {
-                throw new Error('Loyalty history unavailable: ' + history.reason);
-            }
-            if (loyalty.hasProcessedOrder(history.entries, order.orderNo)) {
-                throw new Error('Order already recorded in the loyalty history.');
-            }
-
-            var earnedPoints = loyalty.calculateEarnedPoints(order, preferences);
-            if (earnedPoints === null) {
-                throw new Error('Unable to calculate loyalty points.');
-            }
-
+            loyalty.recordOrderPoints(order, shopper, preferences, hasRedemption);
             var status = OrderMgr.placeOrder(order);
             if (status.isError()) {
                 throw new Error('Order placement returned an error.');
             }
-
-            var result = loyalty.updateProfileLoyalty(shopper, order.orderNo, redeemedPoints, earnedPoints, preferences);
-            if (!result.ok) {
-                throw new Error('Unable to update loyalty history: ' + result.reason);
-            }
-
-            custom.loyaltyPointsEarned = earnedPoints;
-            custom.loyaltyPointsRedeemed = redeemedPoints;
-            custom.loyaltyDiscountAmount = discountAmount;
 
             order.setConfirmationStatus(fraudDetectionStatus.status === 'flag'
                 ? Order.CONFIRMATION_STATUS_NOTCONFIRMED : Order.CONFIRMATION_STATUS_CONFIRMED);

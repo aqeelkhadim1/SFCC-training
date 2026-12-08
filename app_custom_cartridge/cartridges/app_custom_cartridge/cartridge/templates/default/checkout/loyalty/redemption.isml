@@ -1,49 +1,50 @@
-<isif condition="${pdict.loyalty && pdict.csrf}">
+<isif condition="${pdict.csrf && pdict.order && pdict.order.totals && pdict.order.totals.loyalty}">
+    <isset name="loyaltyState" value="${pdict.order.totals.loyalty}" scope="page" />
     <isscript>
         require('*/cartridge/scripts/assets').addJs('/js/loyalty.js');
     </isscript>
     <section class="border-top pt-3 mt-3" aria-labelledby="checkout-loyalty-heading" data-checkout-loyalty
         data-update-url="${URLUtils.https('CheckoutServices-UpdateLoyaltyRedemption')}"
-        data-available-points="${pdict.loyalty.availablePoints === null ? '' : pdict.loyalty.availablePoints}"
-        data-selected-points="${pdict.loyalty.selectedPoints}"
+        data-available-points="${loyaltyState.availablePoints === null ? '' : loyaltyState.availablePoints}"
+        data-selected-points="${loyaltyState.selectedPoints}"
         data-applied-message="${Resource.msg('message.loyalty.applied', 'loyalty', null)}"
         data-removed-message="${Resource.msg('message.loyalty.removed', 'loyalty', null)}"
         data-changed-message="${Resource.msg('error.loyalty.redemption.changed', 'loyalty', null)}"
         data-error-message="${Resource.msg('error.loyalty.update', 'loyalty', null)}"
         data-unavailable-message="${Resource.msg('error.loyalty.invalid-history', 'loyalty', null)}">
         <h3 class="h5 mb-2" id="checkout-loyalty-heading">${Resource.msg('label.loyalty.heading', 'loyalty', null)}</h3>
-        <p class="mb-1" data-loyalty-balance <isif condition="${pdict.loyalty.availablePoints === null}">hidden</isif>>
+        <p class="mb-1" data-loyalty-balance <isif condition="${loyaltyState.availablePoints === null}">hidden</isif>>
             ${Resource.msg('label.loyalty.available', 'loyalty', null)}
-            <strong data-loyalty-available>${pdict.loyalty.availablePoints === null ? '' : pdict.loyalty.availablePoints}</strong>
+            <strong data-loyalty-available>${loyaltyState.remainingPointsFormatted}</strong>
         </p>
         <p class="small text-muted mb-2" id="checkout-loyalty-rules">
-            <span class="d-block" data-loyalty-rate>${pdict.loyalty.rateLabel}</span>
-            <span class="d-block" data-loyalty-minimum>${pdict.loyalty.minimumLabel}</span>
+            <span class="d-block" data-loyalty-rate>${loyaltyState.rateLabel}</span>
+            <span class="d-block" data-loyalty-minimum>${loyaltyState.minimumLabel}</span>
         </p>
         <div class="form-group">
             <label for="checkout-loyalty-points">${Resource.msg('label.loyalty.points', 'loyalty', null)}</label>
             <input class="form-control" type="number" min="1" step="1" inputmode="numeric" id="checkout-loyalty-points"
                 data-loyalty-points aria-describedby="checkout-loyalty-rules checkout-loyalty-message"
-                value="${pdict.loyalty.selectedPoints || ''}"
-                <isif condition="${!pdict.loyalty.availablePoints}">disabled</isif> />
+                value="${loyaltyState.selectedPoints || ''}"
+                <isif condition="${!loyaltyState.availablePoints}">disabled</isif> />
         </div>
         <div class="d-flex flex-wrap">
             <button class="btn btn-outline-primary btn-sm me-2 mb-2" type="button" data-loyalty-action="apply"
-                <isif condition="${!pdict.loyalty.availablePoints}">disabled</isif>>
+                <isif condition="${!loyaltyState.availablePoints}">disabled</isif>>
                 ${Resource.msg('button.loyalty.apply', 'loyalty', null)}
             </button>
             <button class="btn btn-outline-secondary btn-sm mb-2" type="button" data-loyalty-action="remove"
-                <isif condition="${!pdict.loyalty.selectedPoints}">disabled</isif>>
+                <isif condition="${!loyaltyState.selectedPoints}">disabled</isif>>
                 ${Resource.msg('button.loyalty.remove', 'loyalty', null)}
             </button>
         </div>
-        <p class="small mb-1" data-loyalty-selection <isif condition="${!pdict.loyalty.selectedPoints}">hidden</isif>>
+        <p class="small mb-1" data-loyalty-selection <isif condition="${!loyaltyState.selectedPoints}">hidden</isif>>
             ${Resource.msg('label.loyalty.selected', 'loyalty', null)}
-            <strong data-loyalty-selected>${pdict.loyalty.selectedPoints}</strong>
+            <strong data-loyalty-selected>${loyaltyState.selectedPoints}</strong>
         </p>
-        <p class="small mb-0 <isif condition="${pdict.loyalty.availablePoints === null}">text-danger</isif>"
+        <p class="small mb-0 <isif condition="${loyaltyState.availablePoints === null}">text-danger</isif>"
             id="checkout-loyalty-message" data-loyalty-message role="status">
-            <isif condition="${pdict.loyalty.availablePoints === null}">
+            <isif condition="${loyaltyState.availablePoints === null}">
                 ${Resource.msg('error.loyalty.invalid-history', 'loyalty', null)}
             </isif>
         </p>

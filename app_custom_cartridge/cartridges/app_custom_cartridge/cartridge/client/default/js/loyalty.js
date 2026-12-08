@@ -37,15 +37,8 @@ $(function () {
         $section.find('[data-loyalty-message]').toggleClass('text-danger', error).text(message);
     }
 
-    /**
-     * Synchronize the loyalty panel and the discount breakdown.
-     * @param {?Object} state - current loyalty state from the totals model
-     */
     function renderState(state) {
-        var $discount = $('[data-loyalty-discount]');
         $section.prop('hidden', !state);
-        $discount.prop('hidden', !state || !state.discountFormatted);
-        $discount.find('[data-loyalty-discount-amount]').text(state ? state.discountFormatted : '');
         if (!state) {
             availablePoints = 0;
             selectedPoints = 0;
@@ -59,7 +52,7 @@ $(function () {
             $points.val(selectedPoints || '');
         }
         $section.find('[data-loyalty-balance]').prop('hidden', availablePoints === null);
-        $section.find('[data-loyalty-available]').text(availablePoints === null ? '' : availablePoints);
+        $section.find('[data-loyalty-available]').text(state.remainingPointsFormatted);
         $section.find('[data-loyalty-rate]').text(state.rateLabel);
         $section.find('[data-loyalty-minimum]').text(state.minimumLabel);
         $section.find('[data-loyalty-selection]').prop('hidden', !selectedPoints);
