@@ -6,8 +6,13 @@ var Logger = require('dw/system/Logger');
 var Order = require('dw/order/Order');
 var OrderMgr = require('dw/order/OrderMgr');
 var Transaction = require('dw/system/Transaction');
+var MessageDigest = require('dw/crypto/MessageDigest');
+var Encoding = require('dw/crypto/Encoding');
+var Bytes = require('dw/util/Bytes');
+var emailHelpers = require('*/cartridge/scripts/helpers/emailHelpers');
 var loyalty = require('*/cartridge/scripts/helpers/loyalty');
 var baseHelpers = module.superModule;
+var BILLING_CONFIRMATION = 'loyaltyNoPaymentBilling';
 
 var checkoutHelpers = {};
 Object.keys(baseHelpers).forEach(function (key) {
@@ -53,6 +58,35 @@ checkoutHelpers.captureRedemption = function (basket) {
 };
 
 /**
+ * Identify the validated billing details independently of the platform's modification timestamp.
+ * @param {dw.order.Basket} basket - current basket
+ * @returns {?string} billing confirmation key
+ */
+function getBillingConfirmation(basket) {
+    var address = basket.billingAddress;
+    if (!address || !address.phone || !emailHelpers.validateEmail(basket.customerEmail)) {
+        return null;
+    }
+
+    var details = JSON.stringify([
+        basket.customerEmail, address.firstName, address.lastName, address.address1,
+        address.address2, address.city, address.postalCode, address.stateCode,
+        address.countryCode && address.countryCode.value, address.phone
+    ]);
+    var digest = new MessageDigest(MessageDigest.DIGEST_SHA_256);
+    return basket.UUID + ':' + Encoding.toHex(digest.digestBytes(new Bytes(details, 'UTF-8')));
+}
+
+/**
+ * Remember billing details accepted by the billing-only route.
+ * @param {Object} req - SFRA request
+ * @param {dw.order.Basket} basket - current basket
+ */
+checkoutHelpers.confirmNoPaymentBilling = function (req, basket) {
+    req.session.privacyCache.set(BILLING_CONFIRMATION, getBillingConfirmation(basket));
+};
+
+/**
  * Validate that the final basket still matches the selected redemption before payment.
  * @param {Object} req - SFRA request
  * @param {dw.order.Basket} basket - current basket after final recalculation
@@ -72,7 +106,26 @@ checkoutHelpers.validatePayment = function (req, basket) {
         return { error: true };
     }
 
-    var result = baseHelpers.validatePayment(req, basket);
+    var confirmedBilling = req.session.privacyCache.get(BILLING_CONFIRMATION);
+    var result;
+    if (loyalty.isZeroPayable(basket)) {
+        var billingConfirmation = getBillingConfirmation(basket);
+        if (!billingConfirmation || billingConfirmation !== confirmedBilling) {
+            requestData.noPaymentBillingRequired = true;
+            return { error: true };
+        }
+        if (basket.paymentInstruments.length) {
+            Transaction.wrap(function () { basket.removeAllPaymentInstruments(); });
+        }
+        requestData.zeroPayableOrder = true;
+        result = { error: false };
+    } else {
+        result = baseHelpers.validatePayment(req, basket);
+        if (result.error && !basket.paymentInstruments.length
+            && (redemption || (confirmedBilling && confirmedBilling.split(':')[0] === basket.UUID))) {
+            requestData.checkoutPaymentRefresh = true;
+        }
+    }
     if (redemption && !result.error) {
         requestData.loyaltyValidatedRedemption = snapshot;
     }
@@ -89,7 +142,7 @@ function failUnplacedOrder(order) {
             return OrderMgr.failOrder(order, true);
         });
         if (failureStatus.isError()) {
-            Logger.error('Unable to fail order {0} after a loyalty error.', order.orderNo);
+            Logger.error('Unable to fail unplaced order {0}.', order.orderNo);
         }
     }
 }
@@ -111,6 +164,12 @@ checkoutHelpers.createOrder = function (basket) {
     }
 
     var order = baseHelpers.createOrder(basket);
+    if (order && requestData && requestData.zeroPayableOrder
+        && (!loyalty.isZeroPayable(order) || order.paymentInstruments.length)) {
+        Logger.error('Created order {0} has an unexpected total or payment instrument.', order.orderNo);
+        failUnplacedOrder(order);
+        return null;
+    }
     if (!order || !redemption) {
         return order;
     }
@@ -132,6 +191,20 @@ checkoutHelpers.createOrder = function (basket) {
         failUnplacedOrder(order);
         return null;
     }
+};
+
+/**
+ * Bypass authorization for a zero-payable order verified during PlaceOrder.
+ * @param {dw.order.Order} order - order to authorize
+ * @param {string} orderNumber - order number
+ * @returns {Object} payment result with an error flag
+ */
+checkoutHelpers.handlePayments = function (order, orderNumber) {
+    var requestData = getRequestData();
+    if (requestData && requestData.zeroPayableOrder) {
+        return { error: false };
+    }
+    return baseHelpers.handlePayments(order, orderNumber);
 };
 
 /**

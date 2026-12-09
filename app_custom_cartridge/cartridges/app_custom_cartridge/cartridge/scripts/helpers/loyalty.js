@@ -163,19 +163,14 @@ function removeRedemptionAdjustments(basket) {
     });
 }
 
-function getCheckoutState(basket, shopper) {
-    var preferences = getPreferences();
-    if (getRedemptionError(basket, shopper, preferences)) {
-        return null;
-    }
-
-    var history = readHistory(shopper.profile);
-    return {
-        availablePoints: history.ok ? history.balance : null,
-        selectedPoints: getRedemptionAdjustments(basket).length === 1 ? basket.custom.loyaltyPointsToRedeem || 0 : 0,
-        redemptionRate: preferences.redemptionRate,
-        minimumRedemption: preferences.minimumRedemption
-    };
+/**
+ * Check the final gross total after shipping, tax, fees, and discounts.
+ * @param {dw.order.LineItemCtnr} container - basket or order
+ * @returns {boolean} whether the payable amount is available and zero
+ */
+function isZeroPayable(container) {
+    var total = container.totalGrossPrice;
+    return Boolean(total && total.available && total.value === 0);
 }
 
 function validateAppliedRedemption(container, points, shopper, preferences, history) {
@@ -193,6 +188,28 @@ function validateAppliedRedemption(container, points, shopper, preferences, hist
         return { ok: false, reason: 'invalid-redemption-adjustment' };
     }
     return result;
+}
+
+/**
+ * Read the loyalty controls for a calculated basket.
+ * @param {dw.order.Basket} basket - current basket
+ * @param {dw.customer.Customer} shopper - current shopper
+ * @returns {?Object} checkout loyalty state for an eligible shopper
+ */
+function getCheckoutState(basket, shopper) {
+    var preferences = getPreferences();
+    if (getRedemptionError(basket, shopper, preferences)) {
+        return null;
+    }
+
+    var history = readHistory(shopper.profile);
+    var selectedPoints = getRedemptionAdjustments(basket).length === 1 ? basket.custom.loyaltyPointsToRedeem || 0 : 0;
+    return {
+        availablePoints: history.ok ? history.balance : null,
+        selectedPoints: selectedPoints,
+        redemptionRate: preferences.redemptionRate,
+        minimumRedemption: preferences.minimumRedemption
+    };
 }
 
 function syncRedemption(basket, shopper) {
@@ -322,6 +339,7 @@ function recordOrderPoints(order, shopper, preferences, hasRedemption) {
 }
 
 module.exports = {
+    isZeroPayable: isZeroPayable,
     getPreferences: getPreferences,
     isLoyaltyCustomer: isLoyaltyCustomer,
     getCheckoutState: getCheckoutState,

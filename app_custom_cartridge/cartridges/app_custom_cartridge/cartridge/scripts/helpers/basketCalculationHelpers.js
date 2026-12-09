@@ -29,6 +29,10 @@ function calculateTotals(basket) {
         custom.loyaltyPointsToRedeem = 0;
     }
     orderGiftWrapping.applyAdjustment(basket);
+
+    if (loyalty.isZeroPayable(basket) && basket.paymentInstruments.length) {
+        basket.removeAllPaymentInstruments();
+    }
 }
 
 /**

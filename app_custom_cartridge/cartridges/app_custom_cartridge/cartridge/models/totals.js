@@ -31,6 +31,7 @@ function Totals(lineItemContainer) {
     }
 
     if (lineItemContainer instanceof Basket) {
+        this.noPaymentRequired = loyalty.isZeroPayable(lineItemContainer);
         var state = loyalty.getCheckoutState(lineItemContainer, typeof customer === 'undefined' ? null : customer);
         this.loyalty = state && {
             selectedPoints: state.selectedPoints,

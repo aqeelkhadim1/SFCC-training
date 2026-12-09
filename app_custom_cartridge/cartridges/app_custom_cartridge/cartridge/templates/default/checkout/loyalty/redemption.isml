@@ -1,8 +1,5 @@
 <isif condition="${pdict.csrf && pdict.order && pdict.order.totals && pdict.order.totals.loyalty}">
     <isset name="loyaltyState" value="${pdict.order.totals.loyalty}" scope="page" />
-    <isscript>
-        require('*/cartridge/scripts/assets').addJs('/js/loyalty.js');
-    </isscript>
     <section class="border-top pt-3 mt-3" aria-labelledby="checkout-loyalty-heading" data-checkout-loyalty
         data-update-url="${URLUtils.https('CheckoutServices-UpdateLoyaltyRedemption')}"
         data-available-points="${loyaltyState.availablePoints === null ? '' : loyaltyState.availablePoints}"
