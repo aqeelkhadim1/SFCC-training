@@ -52,7 +52,7 @@ server.append('SubmitRegistration', function (req, res, next) {
 });
 
 /**
- * Adds the formatted Date-type DOB to the account dashboard model.
+ * Adds the formatted date of birth and loyalty balance to the account dashboard.
  */
 server.append('Show', function (req, res, next) {
     // SFCC resolves the cartridge wildcard alias at runtime.
@@ -63,6 +63,13 @@ server.append('Show', function (req, res, next) {
 
     if (profile && viewData && viewData.account && viewData.account.profile && profile.custom.dateOfBirth) {
         viewData.account.profile.dateOfBirth = registrationHelper.formatDate(profile.custom.dateOfBirth);
+    }
+
+    var profileDefinition = profile && profile.describe();
+    if (profileDefinition && profileDefinition.getCustomAttributeDefinition('loyaltyPointsBalance')) {
+        res.setViewData({
+            loyaltyPointsBalance: Number(profile.custom.loyaltyPointsBalance || 0).toFixed(0)
+        });
     }
 
     return next();
