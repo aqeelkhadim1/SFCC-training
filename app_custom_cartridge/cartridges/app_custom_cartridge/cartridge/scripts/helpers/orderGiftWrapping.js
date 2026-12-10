@@ -150,34 +150,39 @@ function saveBasketCharge(basket, charge) {
 }
 
 /**
- * Apply the fee after standard calculation and refresh adjustment tax and totals.
+ * Apply the fee after promotions and before loyalty redemption is calculated.
  * @param {dw.order.Basket} basket - current basket
+ * @returns {?dw.order.PriceAdjustment} applied wrapping fee
  */
-function applyAdjustment(basket) {
+function syncAdjustment(basket) {
     var price = getBasketPrice(basket);
     if (price === null || !basket.custom.isOrderGiftWrapped) {
-        saveBasketCharge(basket, 0);
-        return;
+        return null;
     }
 
-    var merchandiseBeforeFee = basket.getAdjustedMerchandizeTotalPrice(true);
     var fee = getAdjustment(basket) || basket.createPriceAdjustment(ADJUSTMENT_ID);
     fee.setLineItemText(Resource.msg('label.order.gift.wrapping.fee', 'orderGiftWrapping', null));
     fee.setPriceValue(price);
-    basket.updateOrderLevelPriceAdjustmentTax();
-    basket.updateTotals();
+    return fee;
+}
 
-    var appliedFee = basket.getAdjustedMerchandizeTotalPrice(true).subtract(merchandiseBeforeFee);
-    if (appliedFee.value <= 0 || appliedFee.value !== fee.basePrice.value) {
-        throw new Error('The order gift wrapping adjustment did not increase the adjusted merchandise total by its fee.');
+/**
+ * Refresh tax and totals after the wrapping fee and loyalty discount are applied.
+ * @param {dw.order.Basket} basket - current basket
+ */
+function finalizeCalculation(basket) {
+    var fee = getAdjustment(basket);
+    if (fee) {
+        basket.updateOrderLevelPriceAdjustmentTax();
+        basket.updateTotals();
     }
-
-    saveBasketCharge(basket, appliedFee.value);
+    saveBasketCharge(basket, fee ? fee.basePrice.value : 0);
 }
 
 module.exports = {
     prepareCalculation: prepareCalculation,
-    applyAdjustment: applyAdjustment,
+    syncAdjustment: syncAdjustment,
+    finalizeCalculation: finalizeCalculation,
     getAdjustment: getAdjustment,
     getDisplayState: getDisplayState,
     update: update

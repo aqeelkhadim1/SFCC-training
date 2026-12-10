@@ -143,10 +143,12 @@ function getRedemptionAdjustments(container) {
     return adjustments;
 }
 
-function getEligibleMerchandiseAmount(container, adjustments) {
+function getEligibleRedemptionAmount(container, adjustments) {
+    // The adjusted net total includes the wrapping fee and any existing loyalty discount.
+    var merchandise = container.getAdjustedMerchandizeTotalNetPrice();
     return (adjustments || getRedemptionAdjustments(container)).reduce(function (amount, adjustment) {
         return amount && adjustment.netPrice.available ? amount.subtract(adjustment.netPrice) : null;
-    }, getNetMerchandise(container));
+    }, merchandise.available ? merchandise : null);
 }
 
 function matchesDiscount(adjustment, discount) {
@@ -179,7 +181,7 @@ function validateAppliedRedemption(container, points, shopper, preferences, hist
     if (!points || adjustments.length !== 1) {
         return { ok: false, reason: 'invalid-redemption-adjustment' };
     }
-    var eligibleAmount = getEligibleMerchandiseAmount(container, adjustments);
+    var eligibleAmount = getEligibleRedemptionAmount(container, adjustments);
     var result = validateRedemption(points, shopper, eligibleAmount, preferences, history);
     if (result.ok && !matchesDiscount(adjustments[0], result.discount)) {
         return { ok: false, reason: 'invalid-redemption-adjustment' };
@@ -219,7 +221,7 @@ function syncRedemption(basket, shopper) {
 
     var preferences = getPreferences();
     var discount = points && !getRedemptionError(basket, shopper, preferences)
-        ? validateRedemption(points, shopper, getEligibleMerchandiseAmount(basket, adjustments), preferences).discount : null;
+        ? validateRedemption(points, shopper, getEligibleRedemptionAmount(basket, adjustments), preferences).discount : null;
     var adjustment = discount ? adjustments.shift() : null;
     removeRedemptionAdjustments(basket, adjustments);
     if (!discount) {
@@ -254,7 +256,7 @@ function updateRedemption(basket, shopper, action, rawPoints) {
     var calculationMismatch = false;
     try {
         return Transaction.wrap(function () {
-            var result = points ? validateRedemption(points, shopper, getEligibleMerchandiseAmount(basket), preferences) : null;
+            var result = points ? validateRedemption(points, shopper, getEligibleRedemptionAmount(basket), preferences) : null;
             if (result && !result.ok) {
                 return result.reason;
             }
