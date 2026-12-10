@@ -1,0 +1,561 @@
+@import "~base/variables";
+@import "bootstrap/scss/mixins/breakpoints";
+
+$checkout-ink: #14294b;
+$checkout-muted: #4a5c73;
+$checkout-blue: #0758af;
+$checkout-border: #d3dfed;
+$checkout-header: linear-gradient(115deg, #f0f7ff, #e1eefb);
+$checkout-green: #16633a;
+$checkout-radius: 1rem;
+$checkout-shadow: 0 0.25rem 1rem rgba(22, 55, 97, 8%);
+$checkout-padding: clamp(0.875rem, 2vw, 1.375rem);
+
+@mixin checkout-icon($glyph) {
+    content: $glyph / "";
+    font-family: FontAwesome, sans-serif;
+    font-weight: 400;
+}
+
+@include media-breakpoint-down(sm) {
+    // This stylesheet is registered only by the checkout billing template.
+    .page:has(> #maincontent > #checkout-main) > header .navbar-header.brand {
+        position: static;
+        width: auto;
+        height: auto;
+        padding-block: 0.65rem;
+        margin: 0;
+
+        .logo-home {
+            display: inline-block;
+            width: auto;
+            max-width: 100%;
+        }
+
+        img {
+            width: auto;
+            max-width: 100%;
+            height: 2.5rem;
+            object-fit: contain;
+        }
+    }
+}
+
+#maincontent > .page-title {
+    padding: 0.65rem clamp(1.75rem, 5vw, 4rem) 0.7rem clamp(1rem, 3vw, 2rem);
+    border-radius: 0 1.6rem 0.5rem 0;
+    margin-block: 1rem;
+    background: linear-gradient(115deg, #034484, #086ac4 73%, #087fba);
+    box-shadow: $checkout-shadow;
+    font-size: clamp(1.7rem, 3.8vw, 2.65rem);
+    font-weight: 700;
+
+    &::before {
+        background: #034484;
+    }
+
+    &::after {
+        @include checkout-icon("\f07a");
+
+        float: inline-start;
+        margin-inline-end: 0.6em;
+    }
+
+    @include media-breakpoint-down(sm) {
+        position: static;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.45em;
+        width: fit-content;
+        max-width: calc(100% - 2rem);
+        padding: 0.45rem 0.85rem;
+        border-radius: 0.6rem;
+        margin: 0.15rem auto 0.85rem;
+        font-size: clamp(1.125rem, 4vw, 1.375rem);
+        text-align: center;
+
+        &::before {
+            content: none;
+        }
+
+        &::after {
+            order: -1;
+            margin-inline-end: 0;
+        }
+    }
+}
+
+#checkout-main {
+    padding-bottom: 2.5rem;
+    color: $checkout-ink;
+
+    > .row {
+        --bs-gutter-x: clamp(1rem, 3vw, 1.75rem);
+    }
+
+    > .row.hidden-xs-down {
+        margin-bottom: 0.875rem;
+        color: $checkout-muted;
+        font-size: 0.875rem;
+
+        > .col-12 {
+            width: 100%;
+            margin: 0;
+        }
+
+        .text-center {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+            gap: 0.25rem;
+        }
+
+        a {
+            color: $checkout-blue;
+            font-weight: 700;
+        }
+    }
+
+    > .row.d-sm-none {
+        margin-bottom: 0.875rem;
+    }
+
+    .card:is(.customer-section, .customer-summary, .shipping-section, .shipping-summary, .payment-form, .payment-summary, .ghost, .order-product-summary),
+    > .row > .col-sm-5 > .card,
+    .checkout-loyalty {
+        border: 1px solid $checkout-border;
+        border-radius: $checkout-radius;
+        margin-bottom: 1rem;
+        background: #fff;
+        box-shadow: $checkout-shadow;
+    }
+
+    .card > .card-header,
+    .checkout-loyalty-heading {
+        padding: 0.8rem $checkout-padding;
+        border-bottom: 1px solid $checkout-border;
+        border-start-start-radius: calc(#{$checkout-radius} - 1px);
+        border-start-end-radius: calc(#{$checkout-radius} - 1px);
+        background: $checkout-header;
+    }
+
+    .card > .card-body {
+        padding: $checkout-padding;
+    }
+
+    .card-header-custom,
+    .checkout-loyalty-heading {
+        margin: 0;
+        color: $checkout-ink;
+        font-size: clamp(1.05rem, 2vw, 1.35rem);
+        font-weight: 700;
+
+        &::before,
+        .fa {
+            margin-inline-end: 0.55em;
+            color: $checkout-blue;
+        }
+    }
+
+    :is(.customer-summary, .customer-section, .ghost.customer) .card-header-custom::before {
+        @include checkout-icon("\f007");
+    }
+
+    :is(.shipping-summary, .shipping-section, .ghost.shipping) .card-header-custom::before {
+        @include checkout-icon("\f0d1");
+    }
+
+    :is(.payment-form, .payment-summary, .ghost.payment) .card-header-custom::before {
+        @include checkout-icon("\f09d");
+    }
+
+    > .row > .col-sm-5 > .card > .card-header .card-header-custom::before {
+        @include checkout-icon("\f07a");
+    }
+
+    .summary-section-label,
+    .form-label {
+        color: $checkout-ink;
+        font-weight: 650;
+    }
+
+    .summary-details {
+        color: $checkout-muted;
+        overflow-wrap: anywhere;
+    }
+
+    .summary-details:last-child,
+    .shipping-summary .shipping-method {
+        margin-bottom: 0;
+    }
+
+    &:has(form[data-no-payment-required="true"]) .payment-summary .summary-details:has(> .payment-info-label) {
+        display: none;
+    }
+
+    .shipping-summary {
+        .shipping-method {
+            white-space: normal;
+        }
+
+        .shipping-method-price {
+            width: fit-content;
+            padding: 0.2rem 0.5rem;
+            border-radius: 0.4rem;
+            margin-inline-start: auto;
+            background: #e8f6ed;
+            color: $checkout-green;
+            font-weight: 700;
+        }
+    }
+
+    .form-control,
+    .form-select,
+    .btn {
+        min-height: 2.65rem;
+        border-radius: 0.55rem;
+    }
+
+    .form-control:not(.is-invalid, .is-valid),
+    .form-select:not(.is-invalid, .is-valid) {
+        border-color: #aabdd3;
+    }
+
+    .form-control:focus,
+    .form-select:focus {
+        border-color: $checkout-blue;
+        box-shadow: 0 0 0 0.2rem rgba(7, 88, 175, 17%);
+    }
+
+    .form-control:focus.is-invalid,
+    .form-select:focus.is-invalid {
+        border-color: var(--bs-danger);
+        box-shadow: 0 0 0 0.2rem rgba(176, 40, 56, 17%);
+    }
+
+    .edit-button,
+    .btn-show-details,
+    .btn-add-new {
+        color: $checkout-blue;
+        font-weight: 650;
+    }
+
+    .payment-form {
+        .btn-show-details::before {
+            @include checkout-icon("\f040");
+
+            margin-inline-end: 0.4em;
+        }
+
+        .btn-add-new::before,
+        .add-payment::before {
+            @include checkout-icon("\f067");
+
+            margin-inline-end: 0.45em;
+        }
+
+        .contact-info-block {
+            border-bottom-color: $checkout-border;
+            margin-bottom: 0.9rem;
+        }
+
+        .saved-payment-instrument {
+            align-items: center;
+            padding: 0.75rem;
+            border: 1px solid $checkout-border;
+            border-radius: 0.75rem;
+            margin-bottom: 0.625rem;
+            cursor: pointer;
+
+            &.selected-payment {
+                border-color: #7ca9d9;
+                background: #edf5ff;
+                box-shadow: inset 0.2rem 0 $checkout-blue;
+            }
+
+            .saved-security-code,
+            .saved-payment-information {
+                margin-block: 0;
+            }
+
+            .saved-payment-information {
+                order: -1;
+                padding-inline-start: 0.45rem;
+                overflow-wrap: anywhere;
+            }
+
+            .saved-payment-security-code {
+                max-width: 7rem;
+            }
+
+            .card-image {
+                max-width: 3.5rem;
+                margin: 0;
+            }
+
+            .saved-credit-card-number,
+            .saved-credit-card-expiration-date {
+                color: $checkout-muted;
+                font-size: 0.875rem;
+            }
+        }
+
+        .add-payment {
+            margin-top: 0.5rem;
+        }
+    }
+
+    .next-step-button .btn-primary,
+    .submit-customer.btn-primary {
+        min-height: 3rem;
+        border-color: #0759a9;
+        background: linear-gradient(120deg, #066dbb, #0756a3);
+        color: #fff;
+        font-weight: 700;
+
+        &:hover {
+            background: #074783;
+        }
+    }
+
+    .submit-payment::before,
+    .place-order::before {
+        @include checkout-icon("\f023");
+
+        margin-inline-end: 0.55em;
+    }
+
+    .checkout-receipt {
+        padding: 0.55rem $checkout-padding $checkout-padding;
+        border: 1px solid $checkout-border;
+        border-top: 0;
+        border-radius: 0 0 $checkout-radius $checkout-radius;
+        background: #fff;
+        box-shadow: $checkout-shadow;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .order-total-summary,
+    .order-product-summary,
+    .shipping-summary {
+        .leading-lines {
+            .start-lines,
+            .end-lines {
+                padding: 0;
+
+                span {
+                    background: transparent;
+                }
+            }
+
+            .start-lines::before {
+                content: none;
+            }
+        }
+    }
+
+    .order-total-summary {
+        .leading-lines {
+            align-items: baseline;
+            padding-block: 0.36rem;
+            border-bottom: 1px solid #edf2f8;
+
+            p {
+                margin: 0;
+            }
+
+            .order-receipt-label {
+                padding-inline-end: 0.65rem;
+                white-space: normal;
+            }
+        }
+
+        .order-discount,
+        .shipping-discount {
+            color: $checkout-green;
+            font-weight: 650;
+        }
+
+        .grand-total {
+            padding: 0.65rem 0.8rem;
+            border: 0;
+            border-radius: 0.6rem;
+            margin-top: 0.6rem;
+            background: #e1f0fd;
+            color: $checkout-ink;
+            font-weight: 750;
+        }
+    }
+
+    // Keep the SFRA summary header while giving its receipt and loyalty panel separate surfaces.
+    > .row > .col-sm-5 > .card:has(> .order-total-summary > .checkout-receipt) {
+        border: 0;
+        background: transparent;
+        box-shadow: none;
+
+        > .card-header {
+            border: 1px solid $checkout-border;
+        }
+
+        > .order-total-summary {
+            padding: 0;
+        }
+    }
+
+    .checkout-no-payment {
+        padding: 0.7rem 0.8rem;
+        border: 1px solid #b8d7f0;
+        border-radius: 0.6rem;
+        margin-top: 0.65rem;
+        background: #eff7ff;
+        color: #164b75;
+
+        .fa {
+            margin-inline-end: 0.35em;
+        }
+    }
+
+    .checkout-loyalty {
+        border-color: #bddcc8;
+        margin-block: 1rem 0;
+        background: #f7fcf8;
+
+        .checkout-loyalty-heading {
+            border-color: #cee5d6;
+            background: linear-gradient(110deg, #ecf8ef, #e0f2e6);
+
+            .fa {
+                color: $checkout-green;
+            }
+        }
+
+        .checkout-loyalty-body {
+            padding: $checkout-padding;
+        }
+
+        .checkout-loyalty-balance {
+            padding: 0.5rem 0.7rem;
+            border-radius: 0.5rem;
+            margin-bottom: 0.55rem;
+            background: #e6f4eb;
+            color: $checkout-green;
+
+            strong {
+                margin-inline-start: 0.25em;
+                font-size: 1.1rem;
+                font-variant-numeric: tabular-nums;
+            }
+        }
+
+        .checkout-loyalty-rules {
+            padding-bottom: 0.7rem;
+            border-bottom: 1px solid #d9e9de;
+            margin-bottom: 0.7rem;
+            color: $checkout-muted;
+            line-height: 1.55;
+        }
+
+        .btn-success {
+            --bs-btn-bg: #17693d;
+            --bs-btn-border-color: #17693d;
+            --bs-btn-hover-bg: #10542e;
+            --bs-btn-hover-border-color: #10542e;
+            --bs-btn-disabled-bg: #17693d;
+            --bs-btn-disabled-border-color: #17693d;
+        }
+
+        .btn .fa {
+            margin-inline-end: 0.2em;
+        }
+
+        .checkout-loyalty-message {
+            margin: 0;
+        }
+
+        .checkout-loyalty-selection,
+        .checkout-loyalty-message:not(:empty) {
+            padding: 0.55rem 0.7rem;
+            border-radius: 0.5rem;
+            margin: 0.65rem 0 0;
+            background: #e6f4eb;
+            color: $checkout-green;
+        }
+
+        .checkout-loyalty-selection {
+            font-weight: 650;
+        }
+
+        .checkout-loyalty-message.text-danger:not(:empty) {
+            background: #fff0ee;
+        }
+    }
+
+    .order-product-summary {
+        > .card-body {
+            padding: 0;
+
+            > .leading-lines {
+                padding: 0.8rem $checkout-padding;
+                border-bottom: 1px solid $checkout-border;
+                border-radius: calc(#{$checkout-radius} - 1px) calc(#{$checkout-radius} - 1px) 0 0;
+                background: $checkout-header;
+                font-variant-numeric: tabular-nums;
+            }
+        }
+
+        .grand-total-label::before {
+            @include checkout-icon("\f290");
+
+            margin-inline-end: 0.55em;
+            color: $checkout-blue;
+        }
+
+        .product-summary-block {
+            padding: $checkout-padding;
+            margin: 0;
+        }
+
+        .product-image {
+            border-radius: 0.45rem;
+        }
+
+        .line-item-attributes,
+        .line-item-total-text {
+            color: $checkout-muted;
+        }
+
+        .line-item-pricing-info {
+            margin-bottom: 0;
+        }
+
+        .line-item-unit-price,
+        .line-item-quantity,
+        .line-item-total-price {
+            font-variant-numeric: tabular-nums;
+        }
+    }
+
+    @include media-breakpoint-down(md) {
+        > .row > .col-sm-7,
+        > .row > .col-sm-7 + .col-sm-5 {
+            width: 100%;
+        }
+
+        .next-step-button {
+            margin-bottom: 0.75rem;
+        }
+    }
+
+    @include media-breakpoint-down(sm) {
+        .next-step-button {
+            position: static;
+            background: transparent;
+            box-shadow: none;
+
+            > div {
+                padding: 0;
+            }
+        }
+    }
+}

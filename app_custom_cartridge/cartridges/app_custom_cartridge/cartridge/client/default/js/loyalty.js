@@ -41,8 +41,10 @@ $(function () {
         var method = covered ? '' : paymentMethod;
         $paymentInformation.attr('data-payment-method-id', method).data('payment-method-id', method);
         $paymentControls.prop('disabled', covered).prop('hidden', covered);
+        $('[data-checkout-no-payment-message]').prop('hidden', !covered);
         var $paymentDetails = $('.payment-details').prop('hidden', covered);
-        $billingForm.attr('action', covered ? noPaymentUrl : $billingForm.attr('data-paid-payment-url'));
+        $billingForm.attr('action', covered ? noPaymentUrl : $billingForm.attr('data-paid-payment-url'))
+            .attr('data-no-payment-required', String(covered));
         if (covered) {
             $paymentDetails.empty();
         }

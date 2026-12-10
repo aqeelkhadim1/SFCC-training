@@ -1,5 +1,8 @@
 <isscript>
-    require('*/cartridge/scripts/assets').addJs('/js/loyalty.js');
+    var assets = require('*/cartridge/scripts/assets');
+    assets.addJs('/js/loyalty.js');
+    // Refresh this revision when the compiled checkout stylesheet changes.
+    assets.addCss(URLUtils.absStatic('/css/checkoutEnhancements.css').append('rev', 'e836911da1aa').toString());
 </isscript>
 <isset name="billingOnly" value="${pdict.order.totals.noPaymentRequired}" scope="page" />
 
@@ -30,9 +33,9 @@
 
                         <isinclude template="checkout/billing/addressSelector" />
                         <div class="invalid-feedback"></div>
-                        <div class="row">
-                            <button class="col-6 text-center btn-show-details btn" type="button">${Resource.msg('action.update.address', 'checkout', null)}</button>
-                            <button class="col-6 text-center btn-add-new btn" type="button">${Resource.msg('action.add.new', 'checkout', null)}</button>
+                        <div class="d-flex flex-wrap justify-content-between gap-1 mt-2">
+                            <button class="btn btn-show-details text-start px-2 py-2" type="button">${Resource.msg('action.update.address', 'checkout', null)}</button>
+                            <button class="btn btn-add-new text-start px-2 py-2" type="button">${Resource.msg('action.add.new', 'checkout', null)}</button>
                         </div>
                     </div>
                 </fieldset>
