@@ -34,12 +34,17 @@ $(function () {
             data: data,
             dataType: 'json'
         }).done(function (response) {
+            var totals = response.totals;
+            var orderDiscount = totals.orderLevelDiscountTotal;
             $checkbox.prop('checked', response.orderGiftWrapping.selected);
             $wrapping.find('.order-gift-wrapping-price').text(response.orderGiftWrapping.price);
-            $totals.find('.shipping-cost').text(response.totals.totalShippingCost);
-            $totals.find('.tax-total').text(response.totals.totalTax);
-            $totals.find('.grand-total').text(response.totals.grandTotal);
-            updateWrappingTotal($totals.find('.order-gift-wrapping-total'), response.totals);
+            $totals.find('.shipping-cost').text(totals.totalShippingCost);
+            $totals.find('.tax-total').text(totals.totalTax);
+            $totals.find('.grand-total').text(totals.grandTotal);
+            $totals.find('.order-discount').toggleClass('hide-order-discount', orderDiscount.value <= 0);
+            $totals.find('.order-discount-total').text('- ' + orderDiscount.formatted);
+            $totals.find('.coupons-and-promos').html(totals.discountsHtml);
+            updateWrappingTotal($totals.find('.order-gift-wrapping-total'), totals);
             $('body').trigger('cart:update');
         }).fail(function (response) {
             $checkbox.prop('checked', previousSelection);

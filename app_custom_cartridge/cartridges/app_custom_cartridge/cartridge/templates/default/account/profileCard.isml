@@ -33,3 +33,7 @@
     </div>
 </div>
 
+<isif condition="${pdict.loyaltyPointsBalance != null}">
+    <isinclude template="account/loyaltyCard" />
+</isif>
+

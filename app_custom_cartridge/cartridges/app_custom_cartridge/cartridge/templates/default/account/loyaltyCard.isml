@@ -1,0 +1,8 @@
+<div class="card">
+    <div class="card-header clearfix">
+        <h2 class="float-start">${Resource.msg('label.loyalty.heading', 'loyalty', null)}</h2>
+    </div>
+    <div class="card-body">
+        <p class="mb-0"><strong>${pdict.loyaltyPointsBalance}</strong></p>
+    </div>
+</div>
