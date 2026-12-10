@@ -3,6 +3,7 @@
 /* global customer, request */
 
 var Logger = require('dw/system/Logger');
+var Resource = require('dw/web/Resource');
 var Order = require('dw/order/Order');
 var OrderMgr = require('dw/order/OrderMgr');
 var Transaction = require('dw/system/Transaction');
@@ -58,6 +59,36 @@ checkoutHelpers.captureRedemption = function (basket) {
 };
 
 /**
+ * Return checkout-specific fields to merge into the native PlaceOrder response.
+ * @param {Object} result - native PlaceOrder response
+ * @returns {Object} error fields to apply, if any
+ */
+checkoutHelpers.getPlaceOrderError = function (result) {
+    var requestData = result.error && getRequestData();
+    if (!requestData) {
+        return {};
+    }
+
+    if (requestData.noPaymentBillingRequired) {
+        return {
+            errorStage: { stage: 'payment', step: 'billingAddress' },
+            errorMessage: Resource.msg('error.loyalty.billing.required', 'loyalty', null)
+        };
+    }
+    if (requestData.loyaltyRedemptionError || requestData.checkoutPaymentRefresh) {
+        var URLUtils = require('dw/web/URLUtils');
+        return {
+            cartError: true,
+            redirectUrl: URLUtils.https('Checkout-Begin', 'stage', 'payment').toString(),
+            errorStage: null,
+            errorMessage: requestData.loyaltyRedemptionError
+                ? Resource.msg('error.loyalty.redemption.changed', 'loyalty', null) : result.errorMessage
+        };
+    }
+    return {};
+};
+
+/**
  * Identify the validated billing details independently of the platform's modification timestamp.
  * @param {dw.order.Basket} basket - current basket
  * @returns {?string} billing confirmation key
@@ -78,12 +109,99 @@ function getBillingConfirmation(basket) {
 }
 
 /**
- * Remember billing details accepted by the billing-only route.
+ * Apply or remove loyalty points and return updated checkout totals or an error.
  * @param {Object} req - SFRA request
- * @param {dw.order.Basket} basket - current basket
+ * @param {?dw.order.Basket} basket - current basket, if present
+ * @returns {Object} HTTP status and redemption response body
  */
-checkoutHelpers.confirmNoPaymentBilling = function (req, basket) {
+checkoutHelpers.updateLoyaltyRedemption = function (req, basket) {
+    var reason = loyalty.updateRedemption(basket, req.currentCustomer.raw, req.form.action, req.form.points);
+    if (reason) {
+        return {
+            statusCode: 400,
+            body: {
+                error: true,
+                reason: reason,
+                errorMessage: Resource.msg('error.loyalty.' + reason, 'loyalty', Resource.msg('error.loyalty.update', 'loyalty', null))
+            }
+        };
+    }
+
+    var Totals = require('*/cartridge/models/totals');
+    return { statusCode: 200, body: { error: false, totals: new Totals(basket) } };
+};
+
+/**
+ * Save validated billing details for a zero-payable basket.
+ * @param {Object} req - SFRA request
+ * @param {?dw.order.Basket} basket - current basket, if present
+ * @returns {Object} billing submission result
+ */
+checkoutHelpers.submitNoPayment = function (req, basket) {
+    var URLUtils = require('dw/web/URLUtils');
+    var validationHelpers = require('*/cartridge/scripts/helpers/basketValidationHelpers');
+    var failure = { error: true, fieldErrors: [], serverErrors: [] };
+    var validBasket = basket && !validationHelpers.validateProducts(basket).error;
+    if (!validBasket || !emailHelpers.validateEmail(basket.customerEmail)) {
+        failure.cartError = true;
+        failure.redirectUrl = URLUtils.https(validBasket ? 'Checkout-Begin' : 'Cart-Show').toString();
+        return failure;
+    }
+
+    var billingForm = require('server').forms.getForm('billing');
+    var address = billingForm.addressFields;
+    failure.fieldErrors = [
+        checkoutHelpers.validateBillingForm(address),
+        checkoutHelpers.validateFields(billingForm.contactInfoFields)
+    ].filter(function (errors) { return Object.keys(errors).length; });
+    if (failure.fieldErrors.length) {
+        return failure;
+    }
+
+    var hadRedemption = basket.custom.loyaltyPointsToRedeem || loyalty.getRedemptionAdjustments(basket).length;
+    Transaction.wrap(function () {
+        checkoutHelpers.copyBillingAddressToBasket({
+            firstName: address.firstName.value,
+            lastName: address.lastName.value,
+            address1: address.address1.value,
+            address2: address.address2.value,
+            city: address.city.value,
+            postalCode: address.postalCode.value,
+            stateCode: address.states ? address.states.stateCode.value : null,
+            countryCode: { value: address.country.value }
+        }, basket);
+        basket.billingAddress.setPhone(billingForm.contactInfoFields.phone.value);
+        checkoutHelpers.recalculateBasket(basket);
+    });
+
+    var redemptionRemoved = hadRedemption && !basket.custom.loyaltyPointsToRedeem;
+    if (!loyalty.isZeroPayable(basket) || redemptionRemoved) {
+        failure.cartError = true;
+        failure.redirectUrl = URLUtils.https('Checkout-Begin', 'stage', 'payment').toString();
+        return failure;
+    }
+
     req.session.privacyCache.set(BILLING_CONFIRMATION, getBillingConfirmation(basket));
+    var usingMultiShipping = req.session.privacyCache.get('usingMultiShipping');
+    if (usingMultiShipping && basket.shipments.length < 2) {
+        req.session.privacyCache.set('usingMultiShipping', false);
+        usingMultiShipping = false;
+    }
+
+    var hooksHelper = require('*/cartridge/scripts/helpers/hooks');
+    var AccountModel = require('*/cartridge/models/account');
+    var OrderModel = require('*/cartridge/models/order');
+    var Locale = require('dw/util/Locale');
+    hooksHelper('app.customer.subscription', 'subscribeTo', [billingForm.subscribe.checked, basket.customerEmail], function () {});
+    return {
+        error: false,
+        customer: new AccountModel(req.currentCustomer),
+        order: new OrderModel(basket, {
+            usingMultiShipping: usingMultiShipping,
+            countryCode: Locale.getLocale(req.locale.id).country,
+            containerView: 'basket'
+        })
+    };
 };
 
 /**
@@ -96,10 +214,10 @@ checkoutHelpers.validatePayment = function (req, basket) {
     var requestData = getRequestData();
     var redemption = getBasketRedemption(basket);
     var snapshot = requestData && requestData.loyaltyRedemptionSnapshot;
-    if ((snapshot && snapshot !== JSON.stringify(redemption))
-        || (redemption && (!snapshot || !loyalty.validateAppliedRedemption(
-            basket, redemption.points, req.currentCustomer.raw, loyalty.getPreferences()
-        ).ok))) {
+    var redemptionChanged = snapshot && snapshot !== JSON.stringify(redemption);
+    if (redemptionChanged || (redemption && (!snapshot || !loyalty.validateAppliedRedemption(
+        basket, redemption.points, req.currentCustomer.raw, loyalty.getPreferences()
+    ).ok))) {
         if (requestData) {
             requestData.loyaltyRedemptionError = true;
         }
@@ -107,8 +225,8 @@ checkoutHelpers.validatePayment = function (req, basket) {
     }
 
     var confirmedBilling = req.session.privacyCache.get(BILLING_CONFIRMATION);
-    var result;
-    if (loyalty.isZeroPayable(basket)) {
+    var noPaymentRequired = loyalty.isZeroPayable(basket);
+    if (noPaymentRequired) {
         var billingConfirmation = getBillingConfirmation(basket);
         if (!billingConfirmation || billingConfirmation !== confirmedBilling) {
             requestData.noPaymentBillingRequired = true;
@@ -118,15 +236,13 @@ checkoutHelpers.validatePayment = function (req, basket) {
             Transaction.wrap(function () { basket.removeAllPaymentInstruments(); });
         }
         requestData.zeroPayableOrder = true;
-        result = { error: false };
-    } else {
-        result = baseHelpers.validatePayment(req, basket);
-        if (result.error && !basket.paymentInstruments.length
-            && (redemption || (confirmedBilling && confirmedBilling.split(':')[0] === basket.UUID))) {
-            requestData.checkoutPaymentRefresh = true;
-        }
     }
-    if (redemption && !result.error) {
+
+    var result = noPaymentRequired ? { error: false } : baseHelpers.validatePayment(req, basket);
+    if (result.error && !basket.paymentInstruments.length
+        && (redemption || (confirmedBilling && confirmedBilling.split(':')[0] === basket.UUID))) {
+        requestData.checkoutPaymentRefresh = true;
+    } else if (redemption && !result.error) {
         requestData.loyaltyValidatedRedemption = snapshot;
     }
     return result;
@@ -201,10 +317,8 @@ checkoutHelpers.createOrder = function (basket) {
  */
 checkoutHelpers.handlePayments = function (order, orderNumber) {
     var requestData = getRequestData();
-    if (requestData && requestData.zeroPayableOrder) {
-        return { error: false };
-    }
-    return baseHelpers.handlePayments(order, orderNumber);
+    return requestData && requestData.zeroPayableOrder
+        ? { error: false } : baseHelpers.handlePayments(order, orderNumber);
 };
 
 /**
@@ -218,12 +332,9 @@ checkoutHelpers.placeOrder = function (order, fraudDetectionStatus) {
     var custom = order.custom;
     var hasRedemption = Boolean(custom.loyaltyPointsRedeemed || custom.loyaltyDiscountAmount
         || loyalty.getRedemptionAdjustments(order).length);
-    if (!hasRedemption && !loyalty.isLoyaltyCustomer(order, shopper)) {
-        return baseHelpers.placeOrder(order, fraudDetectionStatus);
-    }
-
-    var preferences = loyalty.getPreferences();
-    if (!hasRedemption && !preferences.enabled) {
+    var preferences = hasRedemption || loyalty.isLoyaltyCustomer(order, shopper)
+        ? loyalty.getPreferences() : null;
+    if (!preferences || (!hasRedemption && !preferences.enabled)) {
         return baseHelpers.placeOrder(order, fraudDetectionStatus);
     }
     if (order.status.value !== Order.ORDER_STATUS_CREATED) {

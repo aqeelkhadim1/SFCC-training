@@ -11,7 +11,6 @@ $(function () {
     }
 
     var $section = $('[data-checkout-loyalty]');
-    var $body = $('body');
     var $placeOrder = $('.place-order');
     var $submitPayment = $('.submit-payment');
     var $checkoutButtons = $placeOrder.add($submitPayment);
@@ -20,8 +19,7 @@ $(function () {
     var $csrf = $section.find('[data-loyalty-csrf]');
     var availablePoints = Number($section.attr('data-available-points'));
     var selectedPoints = Number($section.attr('data-selected-points'));
-    var pending = false;
-    var restoreDisabled;
+    var checkoutButtonStates = null;
     var noPayment = false;
     var paymentMethod;
 
@@ -43,9 +41,10 @@ $(function () {
         var method = covered ? '' : paymentMethod;
         $paymentInformation.attr('data-payment-method-id', method).data('payment-method-id', method);
         $paymentControls.prop('disabled', covered).prop('hidden', covered);
+        var $paymentDetails = $('.payment-details').prop('hidden', covered);
         $billingForm.attr('action', covered ? noPaymentUrl : $billingForm.attr('data-paid-payment-url'));
         if (covered) {
-            $('.payment-details').empty();
+            $paymentDetails.empty();
         }
 
         var modeChanged = covered !== noPayment;
@@ -62,8 +61,8 @@ $(function () {
      * Update the loyalty controls from the last server state.
      */
     function updateControls() {
-        $points.prop('disabled', pending || !availablePoints);
-        $section.find('[data-loyalty-action="apply"]').prop('disabled', pending || !availablePoints);
+        var pending = checkoutButtonStates !== null;
+        $section.find('[data-loyalty-points], [data-loyalty-action="apply"]').prop('disabled', pending || !availablePoints);
         $section.find('[data-loyalty-action="remove"]').prop('disabled', pending || !selectedPoints);
     }
 
@@ -81,39 +80,38 @@ $(function () {
      * @param {Object} totals - current basket totals
      */
     function renderTotals(totals) {
-        updatePaymentMode(totals.noPaymentRequired === true);
+        if (typeof totals.noPaymentRequired === 'boolean') {
+            updatePaymentMode(totals.noPaymentRequired);
+        }
         if (!$section.length) {
             return;
         }
 
         var state = totals.loyalty;
+        var previousSelection = selectedPoints;
+        availablePoints = state ? state.availablePoints : 0;
+        selectedPoints = state ? state.selectedPoints : 0;
         $section.prop('hidden', !state);
-        if (!state) {
-            availablePoints = 0;
-            selectedPoints = 0;
-            updateControls();
-            return;
-        }
 
-        availablePoints = state.availablePoints;
-        if (selectedPoints !== state.selectedPoints) {
-            selectedPoints = state.selectedPoints;
-            $points.val(selectedPoints || '');
+        if (state) {
+            if (selectedPoints !== previousSelection) {
+                $points.val(selectedPoints || '');
+            }
+            $section.find('[data-loyalty-balance]').prop('hidden', availablePoints === null);
+            $section.find('[data-loyalty-available]').text(state.remainingPointsFormatted);
+            $section.find('[data-loyalty-rate]').text(state.rateLabel);
+            $section.find('[data-loyalty-minimum]').text(state.minimumLabel);
+            $section.find('[data-loyalty-selection]').prop('hidden', !selectedPoints);
+            $section.find('[data-loyalty-selected]').text(selectedPoints);
         }
-        $section.find('[data-loyalty-balance]').prop('hidden', availablePoints === null);
-        $section.find('[data-loyalty-available]').text(state.remainingPointsFormatted);
-        $section.find('[data-loyalty-rate]').text(state.rateLabel);
-        $section.find('[data-loyalty-minimum]').text(state.minimumLabel);
-        $section.find('[data-loyalty-selection]').prop('hidden', !selectedPoints);
-        $section.find('[data-loyalty-selected]').text(selectedPoints);
         updateControls();
     }
 
-    $body.on('checkout:updateCheckoutView', function (event, data) {
+    $('body').on('checkout:updateCheckoutView', function (event, data) {
         if (data.csrfToken) {
             $csrf.val(data.csrfToken);
         }
-        if (pending) {
+        if (checkoutButtonStates) {
             return;
         }
         var previousSelection = selectedPoints;
@@ -149,24 +147,24 @@ $(function () {
 
     // Handle the bubbled event after native checkout has updated the button.
     $document.on('checkout:disableButton checkout:enableButton', function (event, buttons) {
-        if (pending) {
+        if (checkoutButtonStates) {
             $checkoutButtons.filter(buttons).each(function () {
-                restoreDisabled[$checkoutButtons.index(this)] = event.type === 'checkout:disableButton';
+                checkoutButtonStates[$checkoutButtons.index(this)] = event.type === 'checkout:disableButton';
                 this.disabled = true;
             });
         }
     });
 
     $section.on('click', '[data-loyalty-action]', function () {
-        if (pending || $placeOrder.prop('disabled') || $submitPayment.prop('disabled') || this.disabled) {
+        if (checkoutButtonStates || $placeOrder.prop('disabled') || $submitPayment.prop('disabled') || this.disabled) {
             return;
         }
         var action = $(this).attr('data-loyalty-action');
+        var errorMessage = $section.attr('data-error-message');
         var data = { action: action, points: $points.val() };
         data[$csrf.attr('name')] = $csrf.val();
 
-        pending = true;
-        restoreDisabled = $checkoutButtons.map(function () { return this.disabled; }).get();
+        checkoutButtonStates = $checkoutButtons.map(function () { return this.disabled; }).get();
         $checkoutButtons.prop('disabled', true);
         $section.attr('aria-busy', 'true');
         updateControls();
@@ -179,7 +177,7 @@ $(function () {
             data: data
         }).done(function (response) {
             if (!response || response.error || !response.totals) {
-                showMessage($section.attr('data-error-message'), true);
+                showMessage(errorMessage, true);
                 return;
             }
             renderTotals(response.totals);
@@ -187,10 +185,10 @@ $(function () {
             showMessage($section.attr(action === 'apply' ? 'data-applied-message' : 'data-removed-message'), false);
         }).fail(function (xhr) {
             var error = xhr.responseJSON;
-            showMessage((error && error.errorMessage) || $section.attr('data-error-message'), true);
+            showMessage((error && error.errorMessage) || errorMessage, true);
         }).always(function () {
-            pending = false;
-            $checkoutButtons.prop('disabled', function (index) { return restoreDisabled[index]; });
+            $checkoutButtons.prop('disabled', function (index) { return checkoutButtonStates[index]; });
+            checkoutButtonStates = null;
             $section.attr('aria-busy', 'false');
             updateControls();
         });

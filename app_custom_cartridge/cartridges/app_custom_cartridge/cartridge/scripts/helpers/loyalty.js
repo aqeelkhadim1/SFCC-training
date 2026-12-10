@@ -106,11 +106,8 @@ function getRedemptionError(container, shopper, preferences) {
 }
 
 function validateRedemption(points, shopper, eligibleAmount, preferences, history) {
-    if (!isPointCount(points)) {
+    if (!isPointCount(points) || points === 0) {
         return { ok: false, reason: 'invalid-points' };
-    }
-    if (points === 0) {
-        return { ok: true, discount: null };
     }
     if (points < preferences.minimumRedemption || points % preferences.redemptionRate !== 0) {
         return { ok: false, reason: 'invalid-redemption-increment' };
@@ -157,8 +154,8 @@ function matchesDiscount(adjustment, discount) {
     return price.available && price.currencyCode === discount.currencyCode && price.value === -discount.value;
 }
 
-function removeRedemptionAdjustments(basket) {
-    getRedemptionAdjustments(basket).forEach(function (adjustment) {
+function removeRedemptionAdjustments(basket, adjustments) {
+    (adjustments || getRedemptionAdjustments(basket)).forEach(function (adjustment) {
         basket.removePriceAdjustment(adjustment);
     });
 }
@@ -221,13 +218,11 @@ function syncRedemption(basket, shopper) {
     }
 
     var preferences = getPreferences();
-    var result = points && !getRedemptionError(basket, shopper, preferences)
-        ? validateRedemption(points, shopper, getEligibleMerchandiseAmount(basket, adjustments), preferences) : null;
-    var adjustment = result && result.ok ? adjustments.shift() : null;
-    adjustments.forEach(function (existingAdjustment) {
-        basket.removePriceAdjustment(existingAdjustment);
-    });
-    if (!result || !result.ok) {
+    var discount = points && !getRedemptionError(basket, shopper, preferences)
+        ? validateRedemption(points, shopper, getEligibleMerchandiseAmount(basket, adjustments), preferences).discount : null;
+    var adjustment = discount ? adjustments.shift() : null;
+    removeRedemptionAdjustments(basket, adjustments);
+    if (!discount) {
         custom.loyaltyPointsToRedeem = 0;
         return;
     }
@@ -236,7 +231,7 @@ function syncRedemption(basket, shopper) {
         adjustment = basket.createPriceAdjustment(DISCOUNT_ID);
         adjustment.setLineItemText(Resource.msg('label.loyalty.discount', 'loyalty', null));
     }
-    adjustment.setPriceValue(-result.discount.value);
+    adjustment.setPriceValue(-discount.value);
 }
 
 function updateRedemption(basket, shopper, action, rawPoints) {
@@ -259,9 +254,8 @@ function updateRedemption(basket, shopper, action, rawPoints) {
     var calculationMismatch = false;
     try {
         return Transaction.wrap(function () {
-            var eligibleAmount = points ? getEligibleMerchandiseAmount(basket) : null;
-            var result = validateRedemption(points, shopper, eligibleAmount, preferences);
-            if (!result.ok) {
+            var result = points ? validateRedemption(points, shopper, getEligibleMerchandiseAmount(basket), preferences) : null;
+            if (result && !result.ok) {
                 return result.reason;
             }
             var custom = basket.custom;
@@ -270,7 +264,7 @@ function updateRedemption(basket, shopper, action, rawPoints) {
 
             var adjustments = getRedemptionAdjustments(basket);
             if (custom.loyaltyPointsToRedeem !== points || adjustments.length !== (points ? 1 : 0)
-                || (points && !matchesDiscount(adjustments[0], result.discount))) {
+                || (result && !matchesDiscount(adjustments[0], result.discount))) {
                 calculationMismatch = true;
                 throw new Error('The basket calculation did not apply the requested redemption.');
             }

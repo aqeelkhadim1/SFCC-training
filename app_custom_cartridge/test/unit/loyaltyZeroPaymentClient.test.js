@@ -106,6 +106,7 @@ test('apply, replace and remove loyalty points switch the saved-card controls on
     assert.equal(paymentControls.disabled, true);
     assert.equal(paymentControls.hidden, true);
     assert.equal(paymentDetails.cleared, true);
+    assert.equal(paymentDetails.hidden, true);
 
     section.handlers.click.call(element({ 'data-loyalty-action': 'remove' }));
     assert.equal(submitPayment.disabled, true);
@@ -120,6 +121,7 @@ test('apply, replace and remove loyalty points switch the saved-card controls on
     assert.equal(paymentMethod.data('is-new-payment'), false);
     assert.equal(paymentControls.hidden, false);
     assert.equal(paymentControls.disabled, false);
+    assert.equal(paymentDetails.hidden, false);
     assert.equal(submitPayment.disabled, false);
     assert.equal(placeOrder.disabled, false);
 
@@ -202,6 +204,11 @@ test('checkout switches payment fields using the gross total when the loyalty pa
     const $ = value => (typeof value === 'function' ? value() : selectors[value] || document);
     vm.runInNewContext(client, { $, document, require: () => ({}) });
 
+    assert.equal(controls.hidden, true);
+    assert.equal(controls.disabled, true);
+    assert.equal(billingForm.attr('action'), 'CheckoutServices-SubmitNoPayment');
+
+    body.handlers['checkout:updateCheckoutView']({}, { order: { totals: { loyalty: null } } });
     assert.equal(controls.hidden, true);
     assert.equal(controls.disabled, true);
     assert.equal(billingForm.attr('action'), 'CheckoutServices-SubmitNoPayment');
