@@ -5,6 +5,7 @@
  */
 
 var server = require('server');
+var storeCredit = require('*/cartridge/scripts/helpers/storeCredit');
 // SFCC resolves superModule dynamically; TypeScript cannot resolve its virtual module ID.
 // @ts-ignore
 server.extend(module.superModule);
@@ -45,6 +46,7 @@ server.append('SubmitRegistration', function (req, res, next) {
                 viewData.customPhone
             );
             recentlyViewedHelper.mergeOnLogin(viewData.authenticatedCustomer);
+            storeCredit.refreshBalance(viewData.authenticatedCustomer);
         }
     });
 
@@ -52,7 +54,7 @@ server.append('SubmitRegistration', function (req, res, next) {
 });
 
 /**
- * Adds the formatted date of birth and loyalty balance to the account dashboard.
+ * Adds the formatted date of birth and the customer balances to the account dashboard.
  */
 server.append('Show', function (req, res, next) {
     // SFCC resolves the cartridge wildcard alias at runtime.
@@ -72,6 +74,15 @@ server.append('Show', function (req, res, next) {
         });
     }
 
+    if (profileDefinition && profileDefinition.getCustomAttributeDefinition('storeCreditBalance')) {
+        var formatting = require('*/cartridge/scripts/util/formatting');
+        var currencyCode = require('dw/system/Site').getCurrent().getDefaultCurrency();
+
+        res.setViewData({
+            storeCreditBalance: formatting.formatCurrency(profile.custom.storeCreditBalance || 0, currencyCode)
+        });
+    }
+
     return next();
 });
 
@@ -79,7 +90,9 @@ server.append('Login', function (req, res, next) {
     // SFCC resolves the cartridge wildcard alias at runtime.
     // @ts-ignore
     var recentlyViewedHelper = require('*/cartridge/scripts/helpers/recentlyViewedHelper');
-    recentlyViewedHelper.mergeOnLogin(res.getViewData().authenticatedCustomer);
+    var authenticatedCustomer = res.getViewData().authenticatedCustomer;
+    recentlyViewedHelper.mergeOnLogin(authenticatedCustomer);
+    storeCredit.refreshBalance(authenticatedCustomer);
     return next();
 });
 

@@ -1,6 +1,7 @@
 <isif condition="${pdict.csrf && pdict.order && pdict.order.totals && pdict.order.totals.loyalty}">
     <isset name="loyaltyState" value="${pdict.order.totals.loyalty}" scope="page" />
     <section class="checkout-loyalty" aria-labelledby="checkout-loyalty-heading" data-checkout-loyalty
+        <isif condition="${pdict.order.totals.storeCredit && pdict.order.totals.storeCredit.remainingValue === 0 && !loyaltyState.selectedPoints}">hidden</isif>
         data-update-url="${URLUtils.https('CheckoutServices-UpdateLoyaltyRedemption')}"
         data-available-points="${loyaltyState.availablePoints === null ? '' : loyaltyState.availablePoints}"
         data-selected-points="${loyaltyState.selectedPoints}"

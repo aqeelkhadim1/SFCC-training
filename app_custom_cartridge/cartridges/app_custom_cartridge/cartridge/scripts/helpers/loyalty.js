@@ -4,6 +4,7 @@ var Money = require('dw/value/Money');
 var Resource = require('dw/web/Resource');
 var Site = require('dw/system/Site');
 var Transaction = require('dw/system/Transaction');
+var storeCredit = require('*/cartridge/scripts/helpers/storeCredit');
 
 var MAX_POINTS = 2147483647;
 var EARNING_RATE = 0.1;
@@ -253,7 +254,7 @@ function updateRedemption(basket, shopper, action, rawPoints) {
     }
 
     var basketCalculationHelpers = require('*/cartridge/scripts/helpers/basketCalculationHelpers');
-    var calculationMismatch = false;
+    var calculationError;
     try {
         return Transaction.wrap(function () {
             var result = points ? validateRedemption(points, shopper, getEligibleRedemptionAmount(basket), preferences) : null;
@@ -267,16 +268,20 @@ function updateRedemption(basket, shopper, action, rawPoints) {
             var adjustments = getRedemptionAdjustments(basket);
             if (custom.loyaltyPointsToRedeem !== points || adjustments.length !== (points ? 1 : 0)
                 || (result && !matchesDiscount(adjustments[0], result.discount))) {
-                calculationMismatch = true;
+                var credit = points && storeCredit.getPayment(basket, shopper);
+                if (credit && !credit.remaining.value) {
+                    return 'store-credit-covers-total';
+                }
+                calculationError = credit ? 'discount-exceeds-store-credit-remainder' : 'redemption-calculation-changed';
                 throw new Error('The basket calculation did not apply the requested redemption.');
             }
             return null;
         });
     } catch (e) {
-        if (!calculationMismatch) {
+        if (!calculationError) {
             throw e;
         }
-        return 'redemption-calculation-changed';
+        return calculationError;
     }
 }
 

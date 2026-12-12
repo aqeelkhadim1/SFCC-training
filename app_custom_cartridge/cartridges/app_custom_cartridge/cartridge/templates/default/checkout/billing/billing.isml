@@ -1,10 +1,9 @@
 <isscript>
     var assets = require('*/cartridge/scripts/assets');
-    assets.addJs('/js/loyalty.js');
-    // Refresh this revision when the compiled checkout stylesheet changes.
-    assets.addCss(URLUtils.absStatic('/css/checkoutEnhancements.css').append('rev', 'e836911da1aa').toString());
+    assets.addJs('/js/checkoutLoyalty.js');
+    assets.addCss('/css/checkoutEnhancements.css');
 </isscript>
-<isset name="billingOnly" value="${pdict.order.totals.noPaymentRequired}" scope="page" />
+<isset name="billingOnly" value="${pdict.order.totals.cardPaymentRequired === false}" scope="page" />
 
 <div class="card ghost payment">
     <div class="card-header">
@@ -75,6 +74,15 @@
                 </div>
             </fieldset>
 
+            <div data-store-credit-summary <isif condition="${!pdict.order.totals.storeCredit}">hidden</isif>>
+                <div class="alert alert-success d-flex flex-wrap align-items-center justify-content-between gap-2 my-2 px-3 py-2">
+                    <span class="d-inline-flex align-items-center gap-2 fw-bold">
+                        <span class="fa fa-check-circle" aria-hidden="true"></span>
+                        <span>${Resource.msg('label.storecredit.applied', 'storeCredit', null)}</span>
+                    </span>
+                    <strong class="fs-5 text-nowrap" data-store-credit-applied>${pdict.order.totals.storeCredit ? pdict.order.totals.storeCredit.applied : ''}</strong>
+                </div>
+            </div>
             <isinclude template="checkout/billing/paymentOptions" />
         </form>
     </div>

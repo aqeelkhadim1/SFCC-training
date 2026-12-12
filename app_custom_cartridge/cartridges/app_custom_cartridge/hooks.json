@@ -1,0 +1,8 @@
+{
+    "hooks": [
+        {
+            "name": "app.payment.processor.store_credit_processor",
+            "script": "./cartridge/scripts/hooks/payment/processor/store_credit"
+        }
+    ]
+}

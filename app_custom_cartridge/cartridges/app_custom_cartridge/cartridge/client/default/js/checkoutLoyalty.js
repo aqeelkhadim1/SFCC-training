@@ -20,12 +20,12 @@ $(function () {
     var availablePoints = Number($section.attr('data-available-points'));
     var selectedPoints = Number($section.attr('data-selected-points'));
     var checkoutButtonStates = null;
-    var noPayment = false;
+    var billingOnly = false;
     var paymentMethod;
 
     /**
      * Switch the native billing form between paid checkout and billing-only submission.
-     * @param {boolean} covered - server has verified a zero gross total
+     * @param {boolean} covered - server totals show that no card is needed
      */
     function updatePaymentMode(covered) {
         var $billingForm = $('#dwfrm_billing');
@@ -40,8 +40,8 @@ $(function () {
         // A blank method bypasses the native saved-card CVV check.
         var method = covered ? '' : paymentMethod;
         $paymentInformation.attr('data-payment-method-id', method).data('payment-method-id', method);
-        $paymentControls.prop('disabled', covered).prop('hidden', covered);
-        $('[data-checkout-no-payment-message]').prop('hidden', !covered);
+        $paymentControls.prop('disabled', covered).prop('hidden', covered).toggleClass('d-none', covered);
+        $('.payment-summary .payment-info-label').closest('.summary-details').toggleClass('d-none', covered);
         var $paymentDetails = $('.payment-details').prop('hidden', covered);
         $billingForm.attr('action', covered ? noPaymentUrl : $billingForm.attr('data-paid-payment-url'))
             .attr('data-no-payment-required', String(covered));
@@ -49,8 +49,8 @@ $(function () {
             $paymentDetails.empty();
         }
 
-        var modeChanged = covered !== noPayment;
-        noPayment = covered;
+        var modeChanged = covered !== billingOnly;
+        billingOnly = covered;
 
         if (modeChanged && $('#checkout-main').attr('data-checkout-stage') === 'placeOrder') {
             $('.payment-summary .edit-button').trigger('click');
@@ -80,25 +80,50 @@ $(function () {
     /**
      * Refresh payment and loyalty controls from the server totals.
      * @param {Object} totals - current basket totals
+     * @param {boolean} [paymentOnly] - preserve loyalty controls while their request is pending
      */
-    function renderTotals(totals) {
-        if (typeof totals.noPaymentRequired === 'boolean') {
-            updatePaymentMode(totals.noPaymentRequired);
+    function renderTotals(totals, paymentOnly) {
+        var $storeCreditSummary = $('[data-store-credit-summary]');
+        var $loyaltyDiscount = $('[data-loyalty-discount]');
+        var $otherDiscount = $('[data-other-order-discount]');
+        var credit = totals.storeCredit;
+        var covered = credit && credit.remainingValue === 0;
+        $storeCreditSummary.prop('hidden', !credit);
+        $storeCreditSummary.find('[data-store-credit-applied]').text(credit ? credit.applied : '');
+        $storeCreditSummary.find('[data-store-credit-remaining]').text(credit ? credit.remaining : '');
+        $storeCreditSummary.find('[data-store-credit-card-due]').prop('hidden', !credit || covered);
+        $storeCreditSummary.find('[data-store-credit-full]').prop('hidden', !covered);
+        $storeCreditSummary.find('[data-store-credit-balance]').text(covered ? credit.balanceAfterPayment : '');
+
+        $loyaltyDiscount.prop('hidden', !totals.loyaltyDiscount);
+        $loyaltyDiscount.find('[data-loyalty-discount-amount]').text(totals.loyaltyDiscount || '');
+        var otherDiscount = totals.otherOrderDiscount || totals.orderLevelDiscountTotal;
+        var hasOtherDiscount = otherDiscount && otherDiscount.value > 0;
+        $otherDiscount.prop('hidden', !hasOtherDiscount);
+        $otherDiscount.find('[data-other-order-discount-amount]').text(hasOtherDiscount ? '−' + otherDiscount.formatted : '');
+
+        $('[data-checkout-no-payment-message]').prop('hidden', !totals.noPaymentRequired);
+        if (typeof totals.cardPaymentRequired === 'boolean') {
+            updatePaymentMode(!totals.cardPaymentRequired);
         }
-        if (!$section.length) {
+
+        if (paymentOnly || !$section.length) {
             return;
         }
 
         var state = totals.loyalty;
+        if (covered && state && !state.selectedPoints) {
+            state = null;
+        }
         var previousSelection = selectedPoints;
         availablePoints = state ? state.availablePoints : 0;
         selectedPoints = state ? state.selectedPoints : 0;
         $section.prop('hidden', !state);
 
+        if (selectedPoints !== previousSelection) {
+            $points.val(selectedPoints || '');
+        }
         if (state) {
-            if (selectedPoints !== previousSelection) {
-                $points.val(selectedPoints || '');
-            }
             $section.find('[data-loyalty-balance]').prop('hidden', availablePoints === null);
             $section.find('[data-loyalty-available]').text(state.remainingPointsFormatted);
             $section.find('[data-loyalty-rate]').text(state.rateLabel);
@@ -113,11 +138,11 @@ $(function () {
         if (data.csrfToken) {
             $csrf.val(data.csrfToken);
         }
+        var previousSelection = selectedPoints;
+        renderTotals(data.order.totals, Boolean(checkoutButtonStates));
         if (checkoutButtonStates) {
             return;
         }
-        var previousSelection = selectedPoints;
-        renderTotals(data.order.totals);
         var state = data.order.totals.loyalty;
         if (state && previousSelection && previousSelection !== selectedPoints) {
             showMessage($section.attr('data-changed-message'), true);
@@ -125,6 +150,22 @@ $(function () {
             showMessage($section.attr('data-unavailable-message'), true);
         }
     });
+
+    /**
+     * Refresh the native totals and custom summary rows from the same redemption response.
+     * @param {Object} response - loyalty redemption response
+     */
+    function updateRedemptionSummary(response) {
+        if (response && response.totals) {
+            var $receipt = $($.parseHTML(response.orderSummaryHtml || '')).filter('.checkout-receipt');
+            if ($receipt.length) {
+                $('#checkout-main .order-total-summary > .checkout-receipt').replaceWith($receipt);
+            } else {
+                summary.updateTotals(response.totals);
+            }
+            renderTotals(response.totals);
+        }
+    }
 
     var $document = $(document);
 
@@ -140,7 +181,7 @@ $(function () {
 
     // Native checkout advances the stage and starts its scroll before ajaxSuccess fires.
     $document.on('ajaxSuccess', function (event, xhr, settings, response) {
-        if (noPayment && settings.url === noPaymentUrl && response && response.error === false
+        if (billingOnly && settings.url === noPaymentUrl && response && response.error === false
             && $('#checkout-main').attr('data-checkout-stage') === 'placeOrder') {
             $('html, body').stop(true);
             $placeOrder.trigger('focus');
@@ -178,15 +219,15 @@ $(function () {
             dataType: 'json',
             data: data
         }).done(function (response) {
+            updateRedemptionSummary(response);
             if (!response || response.error || !response.totals) {
                 showMessage(errorMessage, true);
                 return;
             }
-            renderTotals(response.totals);
-            summary.updateTotals(response.totals);
             showMessage($section.attr(action === 'apply' ? 'data-applied-message' : 'data-removed-message'), false);
         }).fail(function (xhr) {
             var error = xhr.responseJSON;
+            updateRedemptionSummary(error);
             showMessage((error && error.errorMessage) || errorMessage, true);
         }).always(function () {
             $checkoutButtons.prop('disabled', function (index) { return checkoutButtonStates[index]; });

@@ -1,7 +1,7 @@
+<isscript>
+    require('*/cartridge/scripts/assets').addJs('/js/orderGiftWrapping.js');
+</isscript>
 <isif condition="${pdict.orderGiftWrapping}">
-    <isscript>
-        require('*/cartridge/scripts/assets').addJs('/js/orderGiftWrapping.js');
-    </isscript>
     <div class="mb-3" data-order-gift-wrapping
          data-update-url="${URLUtils.https('Cart-UpdateOrderGiftWrapping')}"
          data-csrf-name="${pdict.csrf.tokenName}" data-csrf-token="${pdict.csrf.token}"
@@ -76,5 +76,19 @@
     </div>
     <div class="col-4">
         <p class="text-end grand-total">${pdict.totals.grandTotal}</p>
+    </div>
+</div>
+
+<div data-cart-store-credit <isif condition="${!pdict.totals.storeCredit}">hidden</isif>>
+    <div class="alert alert-success d-flex flex-wrap align-items-center justify-content-between gap-2 my-2 px-3 py-2">
+        <span class="d-inline-flex align-items-center gap-2 fw-bold">
+            <span class="fa fa-check-circle" aria-hidden="true"></span>
+            <span>${Resource.msg('label.storecredit.applied', 'storeCredit', null)}</span>
+        </span>
+        <strong class="fs-5 text-nowrap" data-store-credit-applied>${pdict.totals.storeCredit ? pdict.totals.storeCredit.applied : ''}</strong>
+    </div>
+    <div class="d-flex flex-wrap justify-content-between gap-2 fw-bold">
+        <span>${Resource.msg('label.storecredit.remaining', 'storeCredit', null)}</span>
+        <span data-store-credit-remaining>${pdict.totals.storeCredit ? pdict.totals.storeCredit.remaining : ''}</span>
     </div>
 </div>

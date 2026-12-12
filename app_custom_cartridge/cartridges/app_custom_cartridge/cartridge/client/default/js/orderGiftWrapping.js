@@ -1,5 +1,7 @@
 'use strict';
 
+/* global $ */
+
 /**
  * Render the wrapping charge from the latest server totals.
  * @param {jQuery} $row - wrapping fee row
@@ -11,6 +13,22 @@ function updateWrappingTotal($row, totals) {
 }
 
 $(function () {
+    var $cartCredit = $('[data-cart-store-credit]');
+    if ($cartCredit.length) {
+        $(document).on('ajaxSuccess', function (event, xhr, settings, response) {
+            if (!response || response.error || !/\/Cart-/.test(settings.url)) {
+                return;
+            }
+            var cart = response.basket || response.cartModel || response.cart || response;
+            if (cart.totals) {
+                var credit = cart.totals.storeCredit;
+                $cartCredit.prop('hidden', !credit);
+                $cartCredit.find('[data-store-credit-applied]').text(credit ? credit.applied : '');
+                $cartCredit.find('[data-store-credit-remaining]').text(credit ? credit.remaining : '');
+            }
+        });
+    }
+
     $('body').on('checkout:updateCheckoutView', function (event, data) {
         updateWrappingTotal($('.order-gift-wrapping-total'), data.order.totals);
     });

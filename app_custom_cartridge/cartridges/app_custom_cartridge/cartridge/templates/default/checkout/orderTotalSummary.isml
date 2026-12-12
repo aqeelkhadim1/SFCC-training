@@ -1,6 +1,8 @@
 <isscript>
     require('*/cartridge/scripts/assets').addJs('/js/orderGiftWrapping.js');
 </isscript>
+<isset name="credit" value="${pdict.order.totals.storeCredit}" scope="page" />
+<isset name="coveredByCredit" value="${credit && credit.remainingValue === 0}" scope="page" />
 
 <div class="checkout-receipt">
     <!--- Subtotal --->
@@ -13,13 +15,21 @@
         </div>
     </div>
 
-    <!--- Order Discount --->
-    <div class="row leading-lines order-discount <isif condition="${pdict.order.totals.orderLevelDiscountTotal.value === 0}">hide-order-discount</isif>">
+    <div class="row leading-lines text-success" data-loyalty-discount <isif condition="${!pdict.order.totals.loyaltyDiscount}">hidden</isif>>
+        <div class="col-7 start-lines">
+            <p class="order-receipt-label"><span>${Resource.msg('label.loyalty.summary.discount', 'loyalty', null)}</span></p>
+        </div>
+        <div class="col-5 end-lines">
+            <p class="text-end" data-loyalty-discount-amount>${pdict.order.totals.loyaltyDiscount || ''}</p>
+        </div>
+    </div>
+
+    <div class="row leading-lines text-success" data-other-order-discount <isif condition="${pdict.order.totals.otherOrderDiscount.value <= 0}">hidden</isif>>
         <div class="col-6 start-lines">
             <p class="order-receipt-label"><span>${Resource.msg('label.order.discount', 'common', null)}</span></p>
         </div>
         <div class="col-6 end-lines">
-            <p class="text-end"><span class="order-discount-total">- ${pdict.order.totals.orderLevelDiscountTotal.formatted}</span></p>
+            <p class="text-end" data-other-order-discount-amount>−${pdict.order.totals.otherOrderDiscount.formatted}</p>
         </div>
     </div>
 
@@ -65,10 +75,46 @@
     <!--- Grand Total --->
     <div class="row grand-total leading-lines">
         <div class="col-6 start-lines">
-            <p class="order-receipt-label"><span>${Resource.msg('label.order.grand.total','confirmation', null)}</span></p>
+            <p class="order-receipt-label"><span>${Resource.msg('label.checkout.order.total', 'checkoutEnhancements', null)}</span></p>
         </div>
         <div class="col-6 end-lines">
             <p class="text-end"><span class="grand-total-sum">${pdict.order.totals.grandTotal}</span></p>
+        </div>
+    </div>
+
+    <div class="mt-3" data-store-credit-summary <isif condition="${!credit}">hidden</isif>>
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+            <div>
+                <span class="fw-bold">
+                    <span class="store-credit-wallet text-muted me-1" aria-hidden="true"></span>
+                    ${Resource.msg('label.storecredit.payment', 'storeCredit', null)}
+                </span>
+                <small class="d-block text-muted">${Resource.msg('label.storecredit.automatic', 'storeCredit', null)}</small>
+            </div>
+            <strong class="text-nowrap">−<span data-store-credit-applied>${credit ? credit.applied : ''}</span></strong>
+        </div>
+
+        <isif condition="${!pdict.order.orderNumber || (credit && !coveredByCredit)}">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-2 mt-2 border-top">
+                <div>
+                    <span class="fw-bold">${Resource.msg(pdict.order.orderNumber ? 'label.storecredit.card.payment' : 'label.storecredit.amount.to.pay', 'storeCredit', null)}</span>
+                    <isif condition="${!pdict.order.orderNumber}">
+                        <div class="small text-muted" data-store-credit-card-due <isif condition="${coveredByCredit}">hidden</isif>>${Resource.msg('label.storecredit.payable.by.card', 'storeCredit', null)}</div>
+                    </isif>
+                </div>
+                <strong class="fs-3 lh-1 text-nowrap" data-store-credit-remaining>${credit ? credit.remaining : ''}</strong>
+            </div>
+        </isif>
+
+        <div class="mt-2 small" data-store-credit-full <isif condition="${!coveredByCredit}">hidden</isif>>
+            <p class="mb-0 fw-bold">${Resource.msg('label.storecredit.fully.covered', 'storeCredit', null)}</p>
+            <p class="mb-0 text-muted">${Resource.msg('label.storecredit.no.additional.payment', 'storeCredit', null)}</p>
+            <isif condition="${!pdict.order.orderNumber}">
+                <div class="d-flex justify-content-between flex-wrap gap-2 mt-2">
+                    <span>${Resource.msg('label.storecredit.remaining.balance', 'storeCredit', null)}</span>
+                    <strong class="text-nowrap" data-store-credit-balance>${credit ? credit.balanceAfterPayment || '' : ''}</strong>
+                </div>
+            </isif>
         </div>
     </div>
 

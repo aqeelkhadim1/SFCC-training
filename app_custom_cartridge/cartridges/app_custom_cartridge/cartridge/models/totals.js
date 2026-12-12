@@ -7,8 +7,10 @@ var Money = require('dw/value/Money');
 var Resource = require('dw/web/Resource');
 var BaseTotals = module.superModule;
 var formatMoney = require('dw/util/StringUtils').formatMoney;
+var collections = require('*/cartridge/scripts/util/collections');
 var loyalty = require('*/cartridge/scripts/helpers/loyalty');
 var orderGiftWrapping = require('*/cartridge/scripts/helpers/orderGiftWrapping');
+var storeCredit = require('*/cartridge/scripts/helpers/storeCredit');
 var renderTemplateHelper = require('*/cartridge/scripts/renderTemplateHelper');
 
 /**
@@ -17,6 +19,9 @@ var renderTemplateHelper = require('*/cartridge/scripts/renderTemplateHelper');
  */
 function Totals(lineItemContainer) {
     BaseTotals.call(this, lineItemContainer);
+    if (!lineItemContainer) {
+        return;
+    }
 
     var fee = orderGiftWrapping.getAdjustment(lineItemContainer);
     this.orderGiftWrappingCharge = fee ? formatMoney(fee.price) : null;
@@ -30,9 +35,22 @@ function Totals(lineItemContainer) {
         this.discountsHtml = renderTemplateHelper.getRenderedHtml({ totals: { discounts: this.discounts } }, 'cart/cartCouponDisplay');
     }
 
+    this.otherOrderDiscount = this.orderLevelDiscountTotal;
+    var redemption = loyalty.getRedemptionAdjustments(lineItemContainer)[0];
+    var loyaltyDiscount = redemption && redemption.price;
+    if (loyaltyDiscount && loyaltyDiscount.available && loyaltyDiscount.value < 0) {
+        this.loyaltyDiscount = formatMoney(loyaltyDiscount);
+        var otherDiscount = new Money(this.orderLevelDiscountTotal.value, loyaltyDiscount.currencyCode).add(loyaltyDiscount);
+        this.otherOrderDiscount = { value: otherDiscount.value, formatted: formatMoney(otherDiscount) };
+    }
+
+    var payment = null;
     if (lineItemContainer instanceof Basket) {
+        var shopper = typeof customer === 'undefined' ? null : customer;
+        payment = storeCredit.getPayment(lineItemContainer, shopper);
         this.noPaymentRequired = loyalty.isZeroPayable(lineItemContainer);
-        var state = loyalty.getCheckoutState(lineItemContainer, typeof customer === 'undefined' ? null : customer);
+        this.cardPaymentRequired = !this.noPaymentRequired && (!payment || payment.remaining.value > 0);
+        var state = loyalty.getCheckoutState(lineItemContainer, shopper);
         this.loyalty = state && {
             selectedPoints: state.selectedPoints,
             availablePoints: state.availablePoints,
@@ -43,6 +61,22 @@ function Totals(lineItemContainer) {
                 formatMoney(new Money(1, lineItemContainer.currencyCode))),
             minimumLabel: Resource.msgf('label.loyalty.minimum', 'loyalty', null, state.minimumRedemption)
         };
+    } else {
+        var instrument = collections.first(lineItemContainer.getPaymentInstruments(storeCredit.METHOD));
+        if (instrument) {
+            var amount = instrument.paymentTransaction.amount;
+            payment = { amount: amount, remaining: lineItemContainer.totalGrossPrice.subtract(amount) };
+        }
+    }
+    this.storeCredit = payment && {
+        value: payment.amount.value,
+        remainingValue: payment.remaining.value,
+        applied: formatMoney(payment.amount),
+        remaining: formatMoney(payment.remaining)
+    };
+    if (payment && payment.balance !== undefined && !payment.remaining.value) {
+        var balance = new Money(payment.balance, payment.amount.currencyCode);
+        this.storeCredit.balanceAfterPayment = formatMoney(balance.subtract(payment.amount));
     }
 }
 

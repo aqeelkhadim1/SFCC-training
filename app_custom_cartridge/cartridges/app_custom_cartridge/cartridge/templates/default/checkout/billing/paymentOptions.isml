@@ -1,6 +1,6 @@
-<isset name="hidePaymentOptions" value="${pdict.order.totals.noPaymentRequired}" scope="page" />
+<isset name="hidePaymentOptions" value="${pdict.order.totals.cardPaymentRequired === false}" scope="page" />
 
-<fieldset data-checkout-payment-controls <isif condition="${hidePaymentOptions}">hidden disabled</isif>>
+<fieldset data-checkout-payment-controls <isif condition="${hidePaymentOptions}">class="d-none" hidden disabled</isif>>
     <div class="form-nav billing-nav payment-information"
          data-payment-method-id="${hidePaymentOptions ? '' : 'CREDIT_CARD'}"
          data-paid-payment-method-id="CREDIT_CARD"
@@ -11,7 +11,12 @@
     </div>
     <div class="credit-card-selection-new">
         <div class="tab-content">
-            <isinclude template="checkout/billing/paymentOptions/paymentOptionsContent" />
+            <isif condition="${pdict.order.totals.storeCredit}">
+                <!--- Keep the native card form available when a recalculation requires a card. --->
+                <isinclude template="checkout/billing/paymentOptions/creditCardContent" />
+            <iselse/>
+                <isinclude template="checkout/billing/paymentOptions/paymentOptionsContent" />
+            </isif>
         </div>
     </div>
 </fieldset>
